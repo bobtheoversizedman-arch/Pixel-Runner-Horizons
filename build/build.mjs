@@ -36,6 +36,15 @@ const src = body.slice(srcStart);
 // require_client(), require_browser() (qrcode) and require_jsQR() (jsQR). These
 // helpers were created by the old bundler. We re-create them with real imports.
 const importBlock = `\n  // ── npm packages (replaces the old bundled copies) ────────────────────────
+  const __toESM = (mod, isNodeMode) => {
+    if (mod && mod.__esModule) return mod;
+    const out = {};
+    if (mod != null) for (const key of Object.keys(mod)) if (key !== "default") out[key] = mod[key];
+    out.default = mod;
+    return out;
+  };
+  // The old bundler made this function for import.meta.env; it is called many times.
+  function init_define_import_meta_env() {}
   const __legacyReact = __toESM(React, 1);
   const __legacyReactDom = __toESM(ReactDOM, 1);
   const __legacyJsx = __toESM(JsxRuntime, 1);
@@ -105,8 +114,20 @@ const entrySource = `${importNames}\n(() => {\n${importBlock}${srcCode}${testHoo
 fs.writeFileSync(entry, entrySource);
 
 const outfile = process.env.PRH_OUTFILE || path.join(root, "game.js");
+// Bundle the npm packages first, then add our code as plain IIFE functions.
+// The legacy bundle has its own helper names, so it must not be in the minify
+// scope: otherwise esbuild can give our helper the same short name as an old helper.
+const pkgDir = path.join(genDir, "pkg");
+fs.mkdirSync(pkgDir, { recursive: true });
+const runtimeEntry = `
+${importNames}
+window.__prhRuntime = {
+  React, ReactDOM, JsxRuntime, ReactDomClient, QRCode, jsQR,
+};
+`;
+fs.writeFileSync(path.join(genDir, "runtime.js"), runtimeEntry);
 await build({
-  entryPoints: [entry],
+  entryPoints: [path.join(genDir, "runtime.js")],
   absWorkingDir: root,
   bundle: true,
   format: "iife",
@@ -114,9 +135,35 @@ await build({
   minify: true,
   legalComments: "none",
   charset: "utf8",
-  outfile,
+  write: false,
   logLevel: "warning",
-});
+}).then((r) => fs.writeFileSync(path.join(pkgDir, "runtime.js"), r.outputFiles[0].text));
+const runtimeCode = fs.readFileSync(path.join(pkgDir, "runtime.js"), "utf8");
+
+// Bundle the npm packages first (their own scope). Then the game code is put in
+// a function and reads the packages from its arguments. This keeps React's
+// internal names away from the game's names (a game variable could shadow a
+// React helper, e.g. a useRef named the same as React's event helper).
+const runtimeHead = `  function init_define_import_meta_env() {}\n  const __legacyReact = __toESM(React, 1);\n`;
+const entryBody = srcCode.replace(importNames, "");
+// Put the game code in a function: the npm code is passed in as arguments.
+const gameFn = `({ React, ReactDOM, JsxRuntime, ReactDomClient, QRCode, jsQR }) => {\n${importBlock.replace("const __legacyReact = __toESM(React, 1);", runtimeHead)}${entryBody}${testHook}\n}\n`;
+const entryPlain = `(${gameFn})(window.__prhRuntime);\n`;
+// Minify only; esbuild keeps the names in the arguments.
+const gameCode = await build({
+  stdin: { contents: entryPlain, resolveDir: root, sourcefile: "game.js", loader: "js" },
+  absWorkingDir: root,
+  bundle: false,
+  format: "iife",
+  target: ["es2020"],
+  minify: true,
+  minifyIdentifiers: false,
+  legalComments: "none",
+  charset: "utf8",
+  write: false,
+  logLevel: "warning",
+}).then((r) => r.outputFiles[0].text);
+fs.writeFileSync(outfile, runtimeCode + "\n" + gameCode);
 
 // ---- 3b. Check the output: every patched change must be in game.js ------------
 const outCode = fs.readFileSync(outfile, "utf8");
