@@ -47,7 +47,8 @@
             if (isNaN(base)) continue;
             col = prhShade(def.c[base], code <= 4 ? 0.78 : 1.22);
           } else {
-            const idx = code - 65;
+            // Palette letters are the letters of "p" in order (e.g. "aAbB" or "oOkyw"). "c" holds their colours.
+            const idx = def.p ? def.p.indexOf(ch) : -1;
             if (idx < 0 || idx >= def.c.length) continue;
             col = def.c[idx];
           }
