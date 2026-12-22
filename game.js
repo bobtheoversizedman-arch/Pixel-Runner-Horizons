@@ -29358,8 +29358,8 @@
   }
 
   // src/game/rules.ts
-  var GAME_VERSION = "5.8";
-  var MULTIPLAYER_PROTOCOL_VERSION = 3;
+  var GAME_VERSION = "5.9";
+  var MULTIPLAYER_PROTOCOL_VERSION = 4;
   var DUCK_BAT_OFFSET_Y = 42;
   var DUCK_BAT_HEIGHT = 26;
   var BEE_CHASE_BASE_SPEED_MULT = 1;
@@ -30155,12 +30155,50 @@
     const b = Math.round(b1 + (b2 - b1) * clamped);
     return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
   }
+  var DAY_PHASE_COUNT = 4;
+  var DAY_UNITS_PER_DAY = 4;
+  var DAY_SPEED_MULT = 2;
+  var DAY_UNITS_SAFE_LIMIT = DAY_UNITS_PER_DAY * 1e5;
+  var VR_BACKWARDS_START_DAY = 2;
+  var VR_BACKWARDS_START_PHASE = 1;
+  function getDayClockStartUnits(mode) {
+    if (mode === "vrBackwards") {
+      return (VR_BACKWARDS_START_DAY - 1) * DAY_UNITS_PER_DAY + VR_BACKWARDS_START_PHASE;
+    }
+    return 0;
+  }
+  function normalizeDayUnits(value, mode = "normal") {
+    const fallback = getDayClockStartUnits(mode);
+    const num = Number(value);
+    let safe = Number.isFinite(num) ? num : fallback;
+    safe = Math.max(-DAY_UNITS_SAFE_LIMIT, Math.min(DAY_UNITS_SAFE_LIMIT, safe));
+    if (mode === "vrBackwards") {
+      return Math.min(fallback, safe);
+    }
+    return Math.max(0, safe);
+  }
+  function getDayUnitsPerSecond(mode) {
+    const base = mode === "vrBackwards" ? 0.095 * DAY_UNITS_PER_DAY : 0.045 / DAY_UNITS_PER_DAY;
+    return base * DAY_SPEED_MULT * (mode === "vrBackwards" ? -1 : 1);
+  }
+  function rollUnsigned32() {
+    try {
+      if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+        const buf = new Uint32Array(1);
+        crypto.getRandomValues(buf);
+        return buf[0] >>> 0;
+      }
+    } catch {
+    }
+    return Math.floor(Math.random() * 4294967296) >>> 0;
+  }
   function computeDayCycleState(totalCycleProgress) {
-    const safeTotal = Math.max(0, Number.isFinite(totalCycleProgress) ? totalCycleProgress : 0);
-    const cycleProgress = (safeTotal % 4 + 4) % 4;
-    const phaseIndex = Math.floor(cycleProgress) % 4;
+    const raw = Number(totalCycleProgress);
+    const safeTotal = Math.max(-DAY_UNITS_SAFE_LIMIT, Math.min(DAY_UNITS_SAFE_LIMIT, Number.isFinite(raw) ? raw : 0));
+    const cycleProgress = (safeTotal % DAY_PHASE_COUNT + DAY_PHASE_COUNT) % DAY_PHASE_COUNT;
+    const phaseIndex = Math.floor(cycleProgress) % DAY_PHASE_COUNT;
     const names = ["DAY", "DUSK", "NIGHT", "MORNING"];
-    const dayNumber = Math.floor(safeTotal / 4) + 1;
+    const dayNumber = Math.floor(safeTotal / DAY_UNITS_PER_DAY) + 1;
     return {
       bgIdx: phaseIndex,
       phaseIndex,
@@ -30240,13 +30278,32 @@
   function resetLunarDayCount() {
     safeStorageRemove(LUNAR_DAY_STORAGE_KEY);
   }
-  function computeAuroraIntensity(biome, dayNumber, weather, _starAlpha) {
-    if (biome !== "frost") return 0;
-    if (weather === "blizzard" || weather === "hail") return 1;
-    const mod = Math.max(1, Math.floor(dayNumber)) % 4;
-    if (mod === 0) return 3;
-    if (mod === 2) return 2;
-    return 1;
+  function computeAuroraProfile(runSeed, biome, dayNumber, weather) {
+    const seed = Number.isFinite(runSeed) ? runSeed >>> 0 : 0;
+    const day = Math.max(1, Math.floor(Number.isFinite(dayNumber) ? dayNumber : 1));
+    if (biome !== "frost") {
+      return { level: 0, seed, phaseOffset: 0, spacing: 0, rayBonus: 0, hueShift: 0 };
+    }
+    let h = (seed ^ Math.imul(day, 2654435761)) >>> 0;
+    h ^= h >>> 16;
+    h = Math.imul(h, 2246822507) >>> 0;
+    h ^= h >>> 13;
+    h = Math.imul(h, 3266489909) >>> 0;
+    h ^= h >>> 16;
+    const roll = (h >>> 0) / 4294967296;
+    let level = roll < 0.1 ? 0 : roll < 0.4 ? 1 : roll < 0.8 ? 2 : 3;
+    if (weather === "blizzard" || weather === "hail") level = Math.min(level, 1);
+    return {
+      level,
+      seed: h >>> 0,
+      phaseOffset: ((h >>> 8) % 628) / 100,
+      spacing: ((h >>> 16) % 5) - 2,
+      rayBonus: ((h >>> 24) % 5) - 2,
+      hueShift: (h >>> 4) & 1
+    };
+  }
+  function computeAuroraIntensity(biome, dayNumber, weather, _starAlpha, runSeed = 0) {
+    return computeAuroraProfile(runSeed, biome, dayNumber, weather).level;
   }
   function computeBlendedSkyPalette(biome, cycleProgress) {
     const theme = BIOME_SKY_THEMES[biome] || BIOME_SKY_THEMES.desert;
@@ -32943,7 +33000,9 @@
       return { ...DEFAULT_CAREER_STATS };
     }
   }
+  var careerStatsRevision = 0;
   function saveCareerStats(stats) {
+    careerStatsRevision += 1;
     safeStorageSet(CAREER_STATS_STORAGE_KEY, JSON.stringify(stats));
   }
   function bumpCareerStats(deltas) {
@@ -32982,20 +33041,53 @@
     return next;
   }
   function resetCareerStats() {
+    careerStatsRevision += 1;
     safeStorageRemove(CAREER_STATS_STORAGE_KEY);
+  }
+  function normalizeUnlockedBadgeIds(rawIds) {
+    if (!Array.isArray(rawIds)) return [];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const id of rawIds) {
+      if (typeof id !== "string" || seen.has(id)) continue;
+      if (typeof ARCADE_BADGE_ID_SET !== "undefined" && !ARCADE_BADGE_ID_SET.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
+  function parseUnlockedBadgeIds(raw) {
+    if (!raw) return [];
+    try {
+      return normalizeUnlockedBadgeIds(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+  function readFreshUnlockedBadgeIds() {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        const raw = window.localStorage.getItem(UNLOCKED_BADGES_STORAGE_KEY);
+        if (raw !== null) return parseUnlockedBadgeIds(raw);
+      }
+    } catch {
+    }
+    return loadUnlockedBadgeIds();
   }
   function loadUnlockedBadgeIds() {
     try {
-      const raw = safeStorageGet(UNLOCKED_BADGES_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+      return parseUnlockedBadgeIds(safeStorageGet(UNLOCKED_BADGES_STORAGE_KEY));
     } catch {
       return [];
     }
   }
   function saveUnlockedBadgeIds(ids) {
-    safeStorageSet(UNLOCKED_BADGES_STORAGE_KEY, JSON.stringify(Array.from(new Set(ids))));
+    const merged = normalizeUnlockedBadgeIds([
+      ...readFreshUnlockedBadgeIds(),
+      ...Array.isArray(ids) ? ids : []
+    ]);
+    safeStorageSet(UNLOCKED_BADGES_STORAGE_KEY, JSON.stringify(merged));
+    return merged;
   }
   function resetUnlockedBadgeIds() {
     safeStorageRemove(UNLOCKED_BADGES_STORAGE_KEY);
@@ -33042,8 +33134,43 @@
     { id: "b39", name: "ZEN DRIFTER", desc: "Run 60s in Infinite Runner.", icon: "\u267E\uFE0F", rarity: "rare", max: 60 },
     { id: "b40", name: "ETERNAL RUNNER", desc: "Run 300s in Infinite Runner.", icon: "\u{1F308}", rarity: "legendary", max: 300 }
   ];
+  var ARCADE_BADGE_ID_SET = new Set(ARCADE_BADGES_CATALOG.map((b) => b.id));
+  function buildBadgeStats(input) {
+    const career = input.careerStats || {};
+    const n = (value) => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
+    return {
+      totalRuns: n(career.totalRuns),
+      maxDistanceM: n(input.maxDistanceM),
+      totalCoins: n(career.totalCoinsCollected),
+      totalDashes: n(career.totalDashes),
+      totalDucks: n(career.totalDucks),
+      unlockedBiomesCount: n(input.unlockedBiomesCount),
+      loginStreak: n(input.loginStreak),
+      completedMissionsCount: n(input.completedMissionsCount),
+      spinnerJackpotHits: n(career.spinnerJackpotHits),
+      multiplayerConnected: Math.max(n(career.multiplayerSessionsConnected), input.isMpConnected ? 1 : 0),
+      multiplayerWins: n(career.multiplayerWins),
+      unlockedCosmeticsCount: n(input.unlockedCosmeticsCount),
+      maxUpgradeLevel: n(input.maxUpgradeLevel),
+      totalPowerups: n(career.totalPowerups),
+      combinedScore: n(input.combinedScore),
+      underwaterMeters: n(career.underwaterMeters),
+      highRadSurvived: n(career.highRadSurvived),
+      dinoEscapes: n(career.dinoEscapes),
+      heartRegensTriggered: n(career.heartRegensTriggered),
+      nightsSurvived: n(career.nightsSurvived),
+      hazardsDodgedCount: n(career.hazardsDodgedCount),
+      crackEggMax: n(career.crackEggMax),
+      vrBackwardsDay0Reached: n(career.vrBackwardsDay0Reached),
+      vrBackwardsNegReached: n(career.vrBackwardsNegReached),
+      flyMaxSec: n(career.flyMaxSec),
+      flyMaxCoinsRun: n(career.flyMaxCoinsRun),
+      speedChangingShiftsMax: n(career.speedChangingShiftsMax),
+      infiniteRunnerMaxSec: n(career.infiniteRunnerMaxSec)
+    };
+  }
   function computeArcadeBadgesStatus(stats) {
-    const persisted = new Set(stats.persistedUnlockedIds ?? loadUnlockedBadgeIds());
+    const persisted = new Set(normalizeUnlockedBadgeIds(stats.persistedUnlockedIds ?? loadUnlockedBadgeIds()));
     return ARCADE_BADGES_CATALOG.map((b) => {
       let current = 0;
       switch (b.id) {
@@ -33183,12 +33310,15 @@
     });
   }
   function reconcileBadges(stats) {
-    const prevSet = new Set(stats.persistedUnlockedIds ?? loadUnlockedBadgeIds());
-    const badges = computeArcadeBadgesStatus({ ...stats, persistedUnlockedIds: Array.from(prevSet) });
+    const prevList = normalizeUnlockedBadgeIds(stats.persistedUnlockedIds ?? readFreshUnlockedBadgeIds());
+    const prevSet = new Set(prevList);
+    const badges = computeArcadeBadgesStatus({ ...stats, persistedUnlockedIds: prevList });
     const newlyUnlocked = badges.filter((b) => b.unlocked && !prevSet.has(b.id));
     const unlockedIds = badges.filter((b) => b.unlocked).map((b) => b.id);
-    if (newlyUnlocked.length > 0) {
-      saveUnlockedBadgeIds(unlockedIds);
+    const prevKey = [...prevList].sort().join(",");
+    const nextKey = [...unlockedIds].sort().join(",");
+    if (newlyUnlocked.length > 0 || prevKey !== nextKey) {
+      saveUnlockedBadgeIds([...prevList, ...unlockedIds]);
     }
     return { badges, unlockedIds, newlyUnlocked };
   }
@@ -33279,6 +33409,22 @@
   }
   var MINI_GAMES_CATALOG = [
     {
+      id: "randomWorld",
+      name: "Random World",
+      tag: "SURPRISE WORLD \xB7 NO IMMEDIATE REPEAT",
+      description: "Launch into a random unlocked world. The next pick avoids the world you just played.",
+      cost: 0,
+      accent: "#38bdf8",
+      baseBiome: "desert",
+      badgeIds: [],
+      icon: "\u{1F3B2}",
+      threatTier: 1,
+      twist: "Every launch picks one unlocked normal world. It never picks a minigame, and it avoids the previous random world when another choice exists.",
+      hazardsSummary: "Uses the chosen world's normal hazards, weather, coins, missions, and records.",
+      physicsSummary: "Uses the chosen world's normal physics. No special rules and no active minigame marker during play.",
+      weatherSummary: "Uses the chosen world's normal weather. Multiplayer uses the host's world choice and seed."
+    },
+    {
       id: "crackTheEgg",
       name: "Crack the Egg",
       tag: "EGG RUSH \xB7 DINO CHASE",
@@ -33361,12 +33507,12 @@
   ];
   var UNLOCKED_MINIGAMES_STORAGE_KEY = "pixel_runner_unlocked_minigames_v1";
   function loadUnlockedMiniGames() {
-    const freeDefaults = ["infiniteRunner"];
+    const freeDefaults = ["infiniteRunner", "randomWorld"];
     try {
       const raw = safeStorageGet(UNLOCKED_MINIGAMES_STORAGE_KEY);
       if (!raw) return freeDefaults;
       const parsed = JSON.parse(raw);
-      const valid = /* @__PURE__ */ new Set(["infiniteRunner", "crackTheEgg", "vrBackwards", "iBelieveICanFly", "speedChanging"]);
+      const valid = /* @__PURE__ */ new Set(["infiniteRunner", "randomWorld", "crackTheEgg", "vrBackwards", "iBelieveICanFly", "speedChanging"]);
       if (!Array.isArray(parsed)) return freeDefaults;
       const mapped = parsed.map((id) => id === "chaseTheDino" ? "speedChanging" : id);
       return Array.from(
@@ -33382,7 +33528,7 @@
     }
   }
   function saveUnlockedMiniGames(ids) {
-    safeStorageSet(UNLOCKED_MINIGAMES_STORAGE_KEY, JSON.stringify(Array.from(/* @__PURE__ */ new Set(["infiniteRunner", ...ids]))));
+    safeStorageSet(UNLOCKED_MINIGAMES_STORAGE_KEY, JSON.stringify(Array.from(/* @__PURE__ */ new Set(["infiniteRunner", "randomWorld", ...ids]))));
   }
   var MINI_GAME_DEATH_MESSAGES = {
     infiniteRunner: [
@@ -33473,6 +33619,37 @@
       miniGameId: null,
       biomeId: raw
     };
+  }
+  function isRandomWorldMpSelection(raw) {
+    return parseMpWorldSelection(raw).miniGameId === "randomWorld";
+  }
+  function isPlayableWorldId(worldId) {
+    return typeof worldId === "string" && BIOME_OPTIONS.some((b) => b.id === worldId);
+  }
+  function getRandomWorldPool(unlockedBiomes) {
+    return BIOME_OPTIONS.filter((b) => isBiomeUnlocked(unlockedBiomes, b.id)).map((b) => b.id);
+  }
+  function pickRandomWorld(pool, seed, previousId = null) {
+    const clean = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const id of pool || []) {
+      if (seen.has(id) || !isPlayableWorldId(id)) continue;
+      seen.add(id);
+      clean.push(id);
+    }
+    if (clean.length === 0) return null;
+    let h = Number.isFinite(seed) ? seed >>> 0 : 0;
+    h ^= h >>> 16;
+    h = Math.imul(h, 2246822507) >>> 0;
+    h ^= h >>> 13;
+    h = Math.imul(h, 3266489909) >>> 0;
+    h ^= h >>> 16;
+    const idx = (h >>> 0) % clean.length;
+    let chosen = clean[idx];
+    if (chosen === previousId && clean.length > 1) {
+      chosen = clean[(idx + 1) % clean.length];
+    }
+    return chosen;
   }
 
   // src/game/audio.ts
@@ -63012,35 +63189,41 @@
 
   // src/game/biomes/frost.ts
   init_define_import_meta_env();
-  function drawFrostBackground(r, groundY, cycleProgress, totalCycleProgress, scrollDist, phase, weather, isArcticLake = false, shoreTransition = null, auroraIntensity = 2) {
+  function drawFrostBackground(r, groundY, cycleProgress, totalCycleProgress, scrollDist, phase, weather, isArcticLake = false, shoreTransition = null, auroraProfile = null) {
     const pal = computeBlendedSkyPalette("frost", cycleProgress);
     drawSkyAndCelestial(r, pal, "frost", cycleProgress, totalCycleProgress, scrollDist, groundY);
     drawCloudsLayer(r, scrollDist * 0.5, weather.current, weather.intensity, pal.starAlpha > 0.45);
     const nightBlend = Math.max(0.28, Math.min(1, (pal.starAlpha - 0.14) / 0.42));
-    if (auroraIntensity > 0) {
-      const scale = auroraIntensity === 3 ? 1.38 : auroraIntensity === 2 ? 1 : 0.48;
-      const curtainCount = auroraIntensity === 3 ? 3 : auroraIntensity === 2 ? 2 : 1;
-      const step = auroraIntensity === 3 ? 3 : 4;
+    const profile = auroraProfile && typeof auroraProfile === "object" ? auroraProfile : { level: typeof auroraProfile === "number" ? auroraProfile : 2, phaseOffset: 0, spacing: 0, rayBonus: 0, hueShift: 0 };
+    const auroraLevel = Math.max(0, Math.min(3, Math.floor(Number(profile.level) || 0)));
+    const auroraPhase = Number.isFinite(profile.phaseOffset) ? profile.phaseOffset : 0;
+    const auroraSpacing = Number.isFinite(profile.spacing) ? profile.spacing : 0;
+    const auroraRayBonus = Number.isFinite(profile.rayBonus) ? profile.rayBonus : 0;
+    const auroraHueShift = profile.hueShift ? 1 : 0;
+    if (auroraLevel > 0) {
+      const scale = auroraLevel === 3 ? 1.38 : auroraLevel === 2 ? 1 : 0.48;
+      const curtainCount = auroraLevel === 3 ? 3 : auroraLevel === 2 ? 2 : 1;
+      const step = auroraLevel === 3 ? 3 : 4;
       const shift = scrollDist * 0.035;
       for (let c = 0; c < curtainCount; c++) {
         const baseAlt = 22 + c * 14;
         const baseAlpha = (c === 0 ? 0.24 : c === 1 ? 0.19 : 0.16) * scale * nightBlend;
-        const waveLen = c === 0 ? 0.019 : c === 1 ? 0.025 : 0.031;
+        const waveLen = (c === 0 ? 0.019 : c === 1 ? 0.025 : 0.031) * (1 + auroraSpacing * 0.025);
         for (let x = 0; x < r.gridW; x += step) {
-          const wx = x + shift * (1 + c * 0.25);
+          const wx = x + shift * (1 + c * 0.25) + auroraPhase * 7;
           const waveY = Math.round(
-            baseAlt + Math.sin(wx * waveLen + phase * 0.38 + c * 1.7) * 9 + Math.cos(wx * 0.011 - phase * 0.22 + c) * 4
+            baseAlt + Math.sin(wx * waveLen + phase * 0.38 + auroraPhase + c * 1.7) * 9 + Math.cos(wx * 0.011 - phase * 0.22 + c) * 4
           );
           const rayH = Math.round(
-            14 + (auroraIntensity === 3 ? 12 : auroraIntensity === 2 ? 7 : 2) + Math.sin(wx * 0.045 + phase * 0.65) * 5
+            14 + (auroraLevel === 3 ? 12 : auroraLevel === 2 ? 7 : 2) + auroraRayBonus + Math.sin(wx * 0.045 + phase * 0.65 + auroraPhase) * 5
           );
           const aTop = Math.min(0.65, baseAlpha * 0.55).toFixed(2);
           const aCore = Math.min(0.75, baseAlpha).toFixed(2);
           const coreColor = c === 0 ? `rgba(52, 211, 153, ${aCore})` : c === 1 ? `rgba(34, 211, 238, ${aCore})` : `rgba(192, 132, 252, ${aCore})`;
-          const upperColor = c === 2 || auroraIntensity === 3 ? `rgba(217, 70, 239, ${aTop})` : `rgba(56, 189, 248, ${aTop})`;
+          const upperColor = c === 2 || auroraLevel === 3 || auroraHueShift && c === 1 ? `rgba(217, 70, 239, ${aTop})` : `rgba(56, 189, 248, ${aTop})`;
           r.rect(x, waveY + Math.round(rayH * 0.35), step - 1, Math.max(4, Math.round(rayH * 0.65)), coreColor);
           r.rect(x, waveY, Math.max(1, step - 2), Math.max(4, Math.round(rayH * 0.45)), upperColor);
-          if (auroraIntensity >= 2 && Math.floor(wx / 7) % 3 === 0) {
+          if (auroraLevel >= 2 && Math.floor(wx / 7) % 3 === 0) {
             r.vline(x + 1, Math.max(4, waveY - 5), waveY + rayH, coreColor);
           }
         }
@@ -82574,8 +82757,6 @@
       warningRadiationOverdose: "RADIATION OVERDOSE",
       warningDehydration: "DEHYDRATION",
       warningLowHealth: "LOW HEALTH",
-      auroraLabel: "AURORA",
-      auroraLevels: ["OFF", "WEAK", "STRONG", "MAX"],
       settingsBtn: "SETTINGS",
       settingsTitle: "SETTINGS",
       closeWord: "CLOSE",
@@ -83009,8 +83190,6 @@
       warningRadiationOverdose: "\u8F90\u5C04\u8FC7\u91CF",
       warningDehydration: "\u4E25\u91CD\u8131\u6C34",
       warningLowHealth: "\u751F\u547D\u5371\u6025",
-      auroraLabel: "\u6781\u5149",
-      auroraLevels: ["\u5173\u95ED", "\u5FAE\u5F31", "\u5F3A\u70C8", "\u6781\u5F3A"],
       settingsBtn: "\u8BBE\u7F6E",
       settingsTitle: "\u8BBE\u7F6E",
       closeWord: "\u5173\u95ED",
@@ -83444,8 +83623,6 @@
       warningRadiationOverdose: "SOBREDOSIS RAD",
       warningDehydration: "DESHIDRATACI\xD3N",
       warningLowHealth: "SALUD BAJA",
-      auroraLabel: "AURORA",
-      auroraLevels: ["NO", "D\xC9BIL", "FUERTE", "M\xC1X"],
       settingsBtn: "AJUSTES",
       settingsTitle: "AJUSTES",
       closeWord: "CERRAR",
@@ -83879,8 +84056,6 @@
       warningRadiationOverdose: "SURDOSE RAD",
       warningDehydration: "D\xC9SHYDRATATION",
       warningLowHealth: "SANT\xC9 CRITIQUE",
-      auroraLabel: "AURORE",
-      auroraLevels: ["OFF", "FAIBLE", "FORTE", "MAX"],
       settingsBtn: "R\xC9GLAGES",
       settingsTitle: "R\xC9GLAGES",
       closeWord: "FERMER",
@@ -84314,8 +84489,6 @@
       warningRadiationOverdose: "\u062A\u0633\u0645\u0645 \u0625\u0634\u0639\u0627\u0639\u064A",
       warningDehydration: "\u062C\u0641\u0627\u0641 \u062D\u0627\u062F",
       warningLowHealth: "\u0635\u062D\u0629 \u0645\u0646\u062E\u0641\u0636\u0629",
-      auroraLabel: "\u0634\u0641\u0642",
-      auroraLevels: ["\u0625\u064A\u0642\u0627\u0641", "\u0636\u0639\u064A\u0641", "\u0642\u0648\u064A", "\u0623\u0642\u0635\u0649"],
       settingsBtn: "\u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A",
       settingsTitle: "\u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0648\u0639\u0631\u0636 \u0627\u0644\u0634\u0627\u0634\u0629",
       closeWord: "\u0625\u063A\u0644\u0627\u0642",
@@ -87843,7 +88016,10 @@
       this.phaseName = "DAY";
       this.dayNumber = 1;
       this.lunarDay = loadLunarDayCount();
+      this.auroraSeed = rollUnsigned32();
+      this.auroraProfile = computeAuroraProfile(this.auroraSeed, "desert", 1, "clear");
       this.auroraIntensity = 0;
+      this.randomWorldLastId = null;
       this.speed = 1;
       this.strideWidth = 0.42;
       this.score = 0;
@@ -88007,7 +88183,6 @@
       this.miniGameSpeedFactor = 1;
       this.miniGameSpeedShifts = 0;
       this.miniGameEggSpawnTimer = 0.75;
-      this.miniGameVrDaysElapsed = 0;
       this.miniGameInfSec = 0;
       this.vrSimBiome = "cyber";
       this.vrPrevBiome = null;
@@ -88266,6 +88441,37 @@
     getEffectiveRunnerX() {
       return Math.round(this.runnerX - this.cameraLead);
     }
+    refreshAuroraProfile() {
+      const effBiome = this.getEffectiveBiome();
+      const profile = computeAuroraProfile(this.auroraSeed, effBiome, this.dayNumber, this.weather.current);
+      this.auroraProfile = profile;
+      this.auroraIntensity = profile.level;
+    }
+    getDayClockMode() {
+      return this.activeMiniGame === "vrBackwards" ? "vrBackwards" : "normal";
+    }
+    initDayClock(mode, options) {
+      const opts = options || {};
+      if (Number.isFinite(opts.dayUnits)) {
+        this.elapsedDayUnits = normalizeDayUnits(opts.dayUnits, mode);
+      } else if (opts.dayNumber && Number(opts.dayNumber) >= 1) {
+        this.elapsedDayUnits = normalizeDayUnits((Math.floor(opts.dayNumber) - 1) * DAY_UNITS_PER_DAY, mode);
+      } else {
+        this.elapsedDayUnits = getDayClockStartUnits(mode);
+      }
+      const dayState = computeDayCycleState(this.elapsedDayUnits);
+      this.dayNumber = dayState.dayNumber;
+      this.bgIdx = dayState.bgIdx;
+      this.phaseName = dayState.phaseName;
+      this.cycleProgress = dayState.cycleProgress;
+      this.totalCycleProgress = dayState.totalCycleProgress;
+    }
+    advanceDayClock(dt) {
+      const mode = this.getDayClockMode();
+      const nextUnits = normalizeDayUnits(this.elapsedDayUnits + dt * getDayUnitsPerSecond(mode), mode);
+      this.elapsedDayUnits = nextUnits;
+      return computeDayCycleState(nextUnits);
+    }
     getActiveTrailId() {
       const app = this.mainMenuOpen && this.previewAppearance ? this.previewAppearance : this.appearance;
       return (TRAIL_EFFECTS[app.trailIdx] || TRAIL_EFFECTS[0]).id;
@@ -88439,9 +88645,8 @@
       this.audio.reversedMusic = id === "vrBackwards";
       this.resetGameState(false);
       if (id === "vrBackwards") {
-        this.dayNumber = 2;
-        this.miniGameVrDaysElapsed = 0;
-        this.elapsedDayUnits = 1;
+        this.initDayClock("vrBackwards");
+        this.refreshAuroraProfile();
       } else if (id === "crackTheEgg") {
         this.dinoChase = { ...createInitialDinoChaseState(0), active: true, distancePx: 155, roarFlashTimer: 0 };
       } else if (id === "iBelieveICanFly") {
@@ -88455,7 +88660,34 @@
       this.renderScene(Math.floor(this.phase) % TOTAL_FRAMES);
       this.renderPreview();
     }
+    startRandomWorld(options) {
+      if (this.isMultiplayerActive) return false;
+      if (!this.unlockedMiniGames.includes("randomWorld")) return false;
+      const opts = options || {};
+      const seed = Number.isFinite(opts.seed) ? opts.seed >>> 0 : rollUnsigned32();
+      const forcedWorldId = isPlayableWorldId(opts.worldId) ? opts.worldId : null;
+      const pool = getRandomWorldPool(this.unlockedBiomes);
+      const chosen = forcedWorldId || pickRandomWorld(pool, seed, this.randomWorldLastId);
+      if (!chosen) return false;
+      this.flushPendingPersistence(true);
+      this.audio.ensureAudio();
+      this.isMultiplayerActive = false;
+      this.isMultiplayerHost = false;
+      this.clearAllRemotePeers();
+      this.previewAppearance = null;
+      this.activeMiniGame = null;
+      this.audio.reversedMusic = false;
+      this.biome = chosen;
+      this.randomWorldLastId = chosen;
+      this.audio.resetMusicSequence();
+      this.startNewRun();
+      return true;
+    }
     startMiniGame(id) {
+      if (id === "randomWorld") {
+        this.startRandomWorld();
+        return;
+      }
       if (this.isMultiplayerActive) return;
       if (!this.unlockedMiniGames.includes(id)) return;
       const def = MINI_GAMES_CATALOG.find((m) => m.id === id);
@@ -88483,9 +88715,8 @@
         bumpCareerStats({ infiniteRunnerPlays: 1 });
       }
       if (id === "vrBackwards") {
-        this.dayNumber = 2;
-        this.miniGameVrDaysElapsed = 0;
-        this.elapsedDayUnits = 1;
+        this.initDayClock("vrBackwards");
+        this.refreshAuroraProfile();
       } else if (id === "crackTheEgg") {
         this.dinoChase = { ...createInitialDinoChaseState(0), active: true, distancePx: 155, roarFlashTimer: 0.7 };
       } else if (id === "speedChanging") {
@@ -88776,15 +89007,19 @@
         this.platforms = [];
         this.initProceduralBackground();
       }
-      if (options?.dayNumber && options.dayNumber >= 1) {
-        this.dayNumber = options.dayNumber;
-        this.rolledWeatherDay = options.dayNumber;
+      if (Number.isFinite(options?.auroraSeed)) {
+        this.auroraSeed = options.auroraSeed >>> 0;
+      }
+      if (options?.dayUnits !== void 0 || options?.dayNumber) {
+        this.initDayClock("normal", options);
+        this.rolledWeatherDay = options.rolledWeatherDay ?? this.dayNumber;
       }
       if (options?.weather) {
         this.rolledWeather = options.weather;
         this.weather.current = options.weather;
         this.weather.prevWeather = options.weather;
       }
+      this.refreshAuroraProfile();
       if (this.dayNumber > (this.biomeBestDays[this.biome] || 0)) {
         this.biomeBestDays[this.biome] = this.dayNumber;
         saveBiomeBestDays(this.biomeBestDays);
@@ -88809,6 +89044,10 @@
       }
       this.rolledWeatherDay = env.rolledWeatherDay;
       this.rolledWeather = env.weather;
+      if (Number.isFinite(env.auroraSeed)) {
+        this.auroraSeed = env.auroraSeed >>> 0;
+        this.refreshAuroraProfile();
+      }
       if (this.biome === "virtualReality" && env.vrSimBiome && env.vrSimBiome !== this.vrSimBiome) {
         this.transitionVrToBiome(env.vrSimBiome, false);
       }
@@ -89383,9 +89622,8 @@
       this.runScrollDist = 0;
       this.lastCommittedRunMeters = 0;
       this.lastCommittedScore = 0;
-      this.elapsedDayUnits = 0;
-      this.phaseName = "DAY";
-      this.dayNumber = 1;
+      this.initDayClock(this.getDayClockMode());
+      this.auroraSeed = rollUnsigned32();
       this.maxWater = computeMaxWater(this.upgrades);
       this.water = this.maxWater;
       this.waterPickups = [];
@@ -89406,13 +89644,8 @@
       this.dreamGravityFlipped = false;
       this.dreamFlipRemainingSec = 0;
       this.dreamFlipCooldownSec = rollDreamscapeFlipCooldown(Math.random);
+      this.refreshAuroraProfile();
       const effBiome = this.getEffectiveBiome();
-      this.auroraIntensity = computeAuroraIntensity(
-        effBiome,
-        1,
-        "clear",
-        computeBlendedSkyPalette(effBiome, 0).starAlpha
-      );
       const initElev = isVoidPlatformBiome(effBiome, this.dayNumber) ? effBiome === "outerSpace" ? 18 : effBiome === "rooftops" ? 16 : effBiome === "candyWorld" ? 14 : 12 : 0;
       this.jumpY = initElev;
       this.currentFloorElev = initElev;
@@ -89471,7 +89704,6 @@
       this.miniGameSpeedFactor = 1;
       this.miniGameSpeedShifts = 0;
       this.miniGameEggSpawnTimer = 0.75;
-      this.miniGameVrDaysElapsed = 0;
       this.miniGameInfSec = 0;
       this.audio.reversedMusic = this.activeMiniGame === "vrBackwards";
       this.ww3NukeTimer = 0;
@@ -89534,10 +89766,6 @@
       this.lastSpeedScale = 1;
       this.hitFlashTimer = 0;
       this.duckBlockedHintCooldown = 0;
-      this.cycleProgress = 0;
-      this.totalCycleProgress = 0;
-      this.dayNumber = 1;
-      this.bgIdx = 0;
       this.weather = {
         current: "clear",
         prevWeather: "clear",
@@ -89553,6 +89781,7 @@
         lightningFlash: 0,
         rockClatterCooldown: 0
       };
+      this.refreshAuroraProfile();
       this.initProceduralBackground();
       this.emitHud(true);
     }
@@ -90075,7 +90304,9 @@
               vrSimBiome: this.biome === "virtualReality" ? this.vrSimBiome : void 0,
               weather: this.rolledWeather,
               dayNumber: this.dayNumber,
-              rolledWeatherDay: this.rolledWeatherDay
+              rolledWeatherDay: this.rolledWeatherDay,
+              auroraSeed: this.auroraSeed,
+              dayUnits: this.elapsedDayUnits
             });
           }
         }
@@ -92230,7 +92461,9 @@
           vrSimBiome: this.vrSimBiome,
           weather: this.rolledWeather,
           dayNumber: this.dayNumber,
-          rolledWeatherDay: this.rolledWeatherDay
+          rolledWeatherDay: this.rolledWeatherDay,
+          auroraSeed: this.auroraSeed,
+          dayUnits: this.elapsedDayUnits
         });
       }
       this.emitHud(true);
@@ -92742,34 +92975,28 @@
       const prevSubBiome = getActiveSubBiome(effBiome, this.dayNumber);
       const prevPhaseName = this.phaseName;
       const prevDayNumber = this.dayNumber;
-      this.elapsedDayUnits += dt * 0.045 / BG_PHASES.length;
-      const dayState = computeDayCycleState(this.elapsedDayUnits);
+      const dayState = this.advanceDayClock(dt);
+      this.dayNumber = dayState.dayNumber;
       if (this.activeMiniGame === "vrBackwards") {
-        this.miniGameVrDaysElapsed += dt * 0.095;
-        const revDay = 2 - Math.floor(this.miniGameVrDaysElapsed);
-        this.dayNumber = revDay;
-        if (revDay !== prevDayNumber) {
-          bumpCareerStats({ vrBackwardsLowestDay: revDay });
-        }
-        if (revDay <= 0) {
-          bumpCareerStats({ vrBackwardsDay0Reached: 1 });
-        }
-        if (revDay < 0) {
-          bumpCareerStats({ vrBackwardsNegReached: 1 });
-        }
-      } else {
-        this.dayNumber = dayState.dayNumber;
-        if (this.dayNumber > prevDayNumber) {
-          this.lunarDay = advanceLunarDayCount(this.dayNumber - prevDayNumber);
-          if (!isInfMiniGame && isFullMoonLunarDay(this.lunarDay)) {
-            this.floatingPopups.push({
-              x: this.getEffectiveRunnerX() + 18,
-              y: this.groundY - Math.round(this.jumpY) - 46,
-              text: `1.5X ${this.getPopupStrings().coinWord}`,
-              life: 1.6,
-              color: "#fef08a"
-            });
+        if (this.dayNumber !== prevDayNumber) {
+          bumpCareerStats({ vrBackwardsLowestDay: this.dayNumber });
+          if (this.dayNumber <= 0) {
+            bumpCareerStats({ vrBackwardsDay0Reached: 1 });
           }
+          if (this.dayNumber < 0) {
+            bumpCareerStats({ vrBackwardsNegReached: 1 });
+          }
+        }
+      } else if (this.dayNumber > prevDayNumber) {
+        this.lunarDay = advanceLunarDayCount(this.dayNumber - prevDayNumber);
+        if (!isInfMiniGame && isFullMoonLunarDay(this.lunarDay)) {
+          this.floatingPopups.push({
+            x: this.getEffectiveRunnerX() + 18,
+            y: this.groundY - Math.round(this.jumpY) - 46,
+            text: `1.5X ${this.getPopupStrings().coinWord}`,
+            life: 1.6,
+            color: "#fef08a"
+          });
         }
       }
       if (!this.activeMiniGame) {
@@ -92795,13 +93022,7 @@
       if (!this.activeMiniGame && prevPhaseName === "NIGHT" && this.phaseName !== "NIGHT") {
         bumpCareerStats({ nightsSurvived: 1 });
       }
-      const pal = computeBlendedSkyPalette(effBiome, this.cycleProgress);
-      this.auroraIntensity = computeAuroraIntensity(
-        effBiome,
-        this.dayNumber,
-        this.weather.current,
-        pal.starAlpha
-      );
+      this.refreshAuroraProfile();
       const nextSubBiome = getActiveSubBiome(effBiome, this.dayNumber);
       if (prevSubBiome !== nextSubBiome) {
         if (nextSubBiome !== null && (effBiome === "wasteland" || effBiome === "volcano" || effBiome === "frost")) {
@@ -94879,13 +95100,27 @@
             this.score += 10 * computeScoreMultiplier(this.upgrades);
             this.audio.coinPickup(this.combo);
             spawnBurst(coin.x, cy, "sparks", 7);
-            this.floatingPopups.push({
-              x: coin.x,
-              y: cy - 8,
-              text: `+${gainedCoins} ${this.getPopupStrings().coinWord}`,
-              life: 0.9,
-              color: "#facc15"
-            });
+            const coinPopupText = `+${gainedCoins} ${this.getPopupStrings().coinWord}`;
+            if (this.activeMiniGame === "vrBackwards") {
+              const localPopIndex = this.floatingPopups.filter((p) => p && p.space === "player-local").length;
+              this.floatingPopups.push({
+                x: 0,
+                y: 0,
+                space: "player-local",
+                stackIndex: localPopIndex,
+                text: coinPopupText,
+                life: 0.9,
+                color: "#facc15"
+              });
+            } else {
+              this.floatingPopups.push({
+                x: coin.x,
+                y: cy - 8,
+                text: coinPopupText,
+                life: 0.9,
+                color: "#facc15"
+              });
+            }
             if (this.isMultiplayerActive && !this.gameOver) {
               this.onMultiplayerPickupClaimed?.("coin", this.getItemWorldDistM(coin.x));
             }
@@ -95034,7 +95269,7 @@
       }
       for (let i = this.floatingPopups.length - 1; i >= 0; i--) {
         const pop = this.floatingPopups[i];
-        pop.y -= 24 * dt;
+        if (pop.space !== "player-local") pop.y -= 24 * dt;
         pop.life -= dt;
         if (pop.life <= 0) this.floatingPopups.splice(i, 1);
       }
@@ -95732,7 +95967,7 @@
           this.weather,
           getActiveSubBiome("frost", this.dayNumber) === "arcticLake",
           this.subBiomeTransition?.biome === "frost" ? this.subBiomeTransition : null,
-          this.auroraIntensity
+          this.auroraProfile
         );
       } else if (targetBiome === "cyber") {
         drawCyberBackground(
@@ -97028,8 +97263,20 @@
           if (alpha <= 0.01) continue;
           const floatProgress = 1 - Math.max(0, Math.min(1, life / 0.95));
           const floatDistance = Math.round(floatProgress * 28 * Math.max(1, dpr * 0.55));
-          const sx = Math.round(pop.x * scaleX + offsetX);
-          const sy = Math.round(pop.y * scaleY + offsetY - floatDistance);
+          let sx;
+          let sy;
+          if (pop.space === "player-local") {
+            const localRunnerX = this.getEffectiveRunnerX();
+            const runnerHalfW = this.isDucking ? 10 : 7;
+            const localCenterX = this.activeMiniGame === "vrBackwards" ? this.gridW - (localRunnerX + runnerHalfW) : localRunnerX + runnerHalfW;
+            const headY = this.groundY - Math.round(this.jumpY) - (this.isDucking ? 30 : 46);
+            const stack = Math.min(3, Math.max(0, Math.floor(Number(pop.stackIndex) || 0)));
+            sx = Math.round(localCenterX * scaleX + offsetX);
+            sy = Math.round((headY - stack * 9) * scaleY + offsetY - floatDistance);
+          } else {
+            sx = Math.round(pop.x * scaleX + offsetX);
+            sy = Math.round(pop.y * scaleY + offsetY - floatDistance);
+          }
           const isCoin = /coin|金币|moneda|pièce|عملة|\+|c$/i.test(cleanText) && (pop.color === "#facc15" || pop.color === "#fde047" || /coin|金币|moneda|pièce|عملة|c$/i.test(cleanText));
           const isGem = /gem|宝石|joya|gemme|جوهرة/i.test(cleanText) || pop.color === "#34d399" || pop.color === "#10b981";
           const isStam = /stam|耐力|resistencia|endurance|طاقة/i.test(cleanText) || pop.color === "#4ade80" || pop.color === "#84cc16";
@@ -97430,7 +97677,7 @@
       const dreamFlippedNow = effBiome === "dreamscape" && this.dreamGravityFlipped && !this.mainMenuOpen;
       const dreamFlipRemSec = dreamFlippedNow ? Math.max(0, Math.ceil(this.dreamFlipRemainingSec)) : 0;
       const miniSpeedNextSec = Math.max(0, Math.ceil(this.miniGameSpeedChangeTimer));
-      const key = `${this.biome}|${vrSimVal ?? "none"}|${subBiome ?? "none"}|${this.dayNumber}|${this.lunarDay}|${phaseName}|${this.weather.current}|${this.hearts}|${this.maxHearts}|${heartRegenCountdownSec ?? -1}|${stamInt}|${this.maxStamina}|${Math.round(this.water)}|${this.maxWater}|${oxygenVal ?? -1}|${radiationVal ?? -1}|${maxRadiationVal ?? -1}|${radiationResPct}|${radiationPaused}|${radiationRateMult}|${this.radiationOverdose}|${this.auroraIntensity}|${activeWarnings.join(",")}|${fatigued}|${this.coins}|${upgKey}|${cosKey}|${scoreInt}|${hiInt}|${biomeBestScore}|${biomeBestDay}|${distM}|${biomeBestM}|${biomePlays}|${activeMgScore}|${activeMgDist}|${activeMgDay}|${this.overallBestDistance}|${this.overallBestDay}|${this.combinedMeters}|${this.combinedScore}|${this.runCoinsCollected}|${this.runDucksCount}|${this.runJumpsCount}|${this.runDashesCount}|${this.runFoodsCount}|${this.runGemsCount}|${this.runCloseCallsCount}|${this.runPowerupsCount}|${this.runHeartsHealedCount}|${this.runObstaclesClearedCount}|${this.runDamageTakenCount}|${isDashing}|${this.isDucking}|${this.shieldActive}|${magnetInt}|${this.paused}|${this.gameOver}|${this.mainMenuOpen}|${this.hasActiveRun}|${this.clearWeatherUsesLeft}|${dashCdInt}|${this.unlockedBiomes.join(",")}|${this.dinoChase.active ? 1 : 0}|${dinoChaseDistPct}|${dinoChaseSpeedPct}|${this.dinoChase.crushedEggs}|${this.beeChase.active ? 1 : 0}|${beeChaseDistPct}|${beeChaseSpeedPct}|${this.beeChase.hits}|${this.honeySlowTimer > 0 ? Math.ceil(this.honeySlowTimer) : 0}|${dreamFlippedNow ? 1 : 0}|${dreamFlipRemSec}|${this.activeMiniGame ?? "none"}|${this.unlockedMiniGames.join(",")}|${this.miniGameEggsCracked}|${Math.floor(this.miniGameFlySec)}|${Math.floor(this.miniGameInfSec)}|${this.miniGameSpeedMode}|${this.miniGameSpeedFactor}|${miniSpeedNextSec}|${this.miniGameSpeedShifts}|${this.deathSummary ? `${this.deathSummary.finalScore}:${this.deathSummary.deathPose ?? ""}` : -1}`;
+      const key = `${careerStatsRevision}|${this.biome}|${vrSimVal ?? "none"}|${subBiome ?? "none"}|${this.dayNumber}|${this.lunarDay}|${phaseName}|${this.weather.current}|${this.hearts}|${this.maxHearts}|${heartRegenCountdownSec ?? -1}|${stamInt}|${this.maxStamina}|${Math.round(this.water)}|${this.maxWater}|${oxygenVal ?? -1}|${radiationVal ?? -1}|${maxRadiationVal ?? -1}|${radiationResPct}|${radiationPaused}|${radiationRateMult}|${this.radiationOverdose}|${activeWarnings.join(",")}|${fatigued}|${this.coins}|${upgKey}|${cosKey}|${scoreInt}|${hiInt}|${biomeBestScore}|${biomeBestDay}|${distM}|${biomeBestM}|${biomePlays}|${activeMgScore}|${activeMgDist}|${activeMgDay}|${this.overallBestDistance}|${this.overallBestDay}|${this.combinedMeters}|${this.combinedScore}|${this.runCoinsCollected}|${this.runDucksCount}|${this.runJumpsCount}|${this.runDashesCount}|${this.runFoodsCount}|${this.runGemsCount}|${this.runCloseCallsCount}|${this.runPowerupsCount}|${this.runHeartsHealedCount}|${this.runObstaclesClearedCount}|${this.runDamageTakenCount}|${isDashing}|${this.isDucking}|${this.shieldActive}|${magnetInt}|${this.paused}|${this.gameOver}|${this.mainMenuOpen}|${this.hasActiveRun}|${this.clearWeatherUsesLeft}|${dashCdInt}|${this.unlockedBiomes.join(",")}|${this.dinoChase.active ? 1 : 0}|${dinoChaseDistPct}|${dinoChaseSpeedPct}|${this.dinoChase.crushedEggs}|${this.beeChase.active ? 1 : 0}|${beeChaseDistPct}|${beeChaseSpeedPct}|${this.beeChase.hits}|${this.honeySlowTimer > 0 ? Math.ceil(this.honeySlowTimer) : 0}|${dreamFlippedNow ? 1 : 0}|${dreamFlipRemSec}|${this.activeMiniGame ?? "none"}|${this.unlockedMiniGames.join(",")}|${this.miniGameEggsCracked}|${Math.floor(this.miniGameFlySec)}|${Math.floor(this.miniGameInfSec)}|${this.miniGameSpeedMode}|${this.miniGameSpeedFactor}|${miniSpeedNextSec}|${this.miniGameSpeedShifts}|${this.deathSummary ? `${this.deathSummary.finalScore}:${this.deathSummary.deathPose ?? ""}` : -1}`;
       if (!force && key === this.lastHudKey) return;
       this.lastHudKey = key;
       const bodyState = this.gameOver && !this.mainMenuOpen ? "gameover" : this.mainMenuOpen ? this.hasActiveRun ? "paused" : "title" : this.paused ? "paused" : "playing";
@@ -97465,7 +97712,7 @@
         radiationPaused,
         radiationRateMult,
         radiationOverdose: this.radiationOverdose,
-        auroraIntensity: this.auroraIntensity,
+        badgeStatsRevision: careerStatsRevision,
         activeWarnings,
         isFatigued: fatigued,
         coins: this.coins,
@@ -101663,7 +101910,24 @@
         id
       });
     }
-    sendMatchStart(biome, vrSimBiome, weather, dayNumber, startAtEpochMs) {
+    sendWorldSelect(selection) {
+      this.sendPacket({
+        t: "worldSelect",
+        roundId: selection.roundId,
+        mode: selection.mode,
+        worldId: selection.worldId,
+        seed: selection.seed ?? null
+      });
+    }
+    sendWorldSelectAck(selection) {
+      this.sendPacket({
+        t: "worldSelectAck",
+        roundId: selection.roundId,
+        worldId: selection.worldId
+      });
+    }
+    sendMatchStart(biome, vrSimBiome, weather, dayNumber, startAtEpochMs, launch) {
+      const extra = launch || {};
       this.emitSnapshot({ biome });
       this.sendPacket({
         t: "start",
@@ -101672,18 +101936,26 @@
         weather,
         dayNumber,
         startAtEpochMs,
+        roundId: extra.roundId,
+        mode: extra.mode ?? "world",
+        worldId: extra.worldId ?? biome,
+        seed: extra.seed ?? null,
+        dayUnits: extra.dayUnits,
+        auroraSeed: extra.auroraSeed,
         v: GAME_VERSION,
         pv: MULTIPLAYER_PROTOCOL_VERSION
       });
     }
-    sendEnvSync(biome, vrSimBiome, weather, dayNumber, rolledWeatherDay) {
+    sendEnvSync(biome, vrSimBiome, weather, dayNumber, rolledWeatherDay, auroraSeed, dayUnits) {
       this.sendPacket({
         t: "env",
         biome,
         vrSimBiome,
         weather,
         dayNumber,
-        rolledWeatherDay
+        rolledWeatherDay,
+        auroraSeed,
+        dayUnits
       });
     }
     sendClearWeather(byName) {
@@ -103887,7 +104159,7 @@
     radiationPaused: false,
     radiationRateMult: 1,
     radiationOverdose: false,
-    auroraIntensity: 0,
+    badgeStatsRevision: 0,
     activeWarnings: [],
     isFatigued: false,
     coins: 0,
@@ -104092,6 +104364,15 @@
     const prevVrSimRef = (0, import_react8.useRef)(null);
     const [badgeUnlockQueue, setBadgeUnlockQueue] = (0, import_react8.useState)([]);
     const badgeToastTimerRef = (0, import_react8.useRef)(null);
+    const announcedBadgeIdsRef = (0, import_react8.useRef)(/* @__PURE__ */ new Set());
+    const badgeResetEpochRef = (0, import_react8.useRef)(0);
+    const [mpGuestSelection, setMpGuestSelection] = (0, import_react8.useState)(null);
+    const mpGuestSelectionRef = (0, import_react8.useRef)(null);
+    const mpPendingLaunchRef = (0, import_react8.useRef)(null);
+    const mpLaunchRetryRef = (0, import_react8.useRef)(null);
+    const mpLaunchTimeoutRef = (0, import_react8.useRef)(null);
+    const mpHostLastRandomRef = (0, import_react8.useRef)(null);
+    const [mpLaunchNotice, setMpLaunchNotice] = (0, import_react8.useState)(null);
     const touchStartRef = (0, import_react8.useRef)({
       x: 0,
       y: 0,
@@ -104690,7 +104971,7 @@
       mpLocalGameOverSentRef.current = false;
       mpBetSettledRef.current = false;
       mpBetSettledRoundRef.current = 0;
-      const nextRound = mpHasCompletedRoundRef.current ? mpRoundNumberRef.current + 1 : 1;
+      const nextRound = Number.isFinite(syncOptions?.roundId) ? syncOptions.roundId : mpHasCompletedRoundRef.current ? mpRoundNumberRef.current + 1 : 1;
       mpRoundNumberRef.current = nextRound;
       setMpRoundNumber(nextRound);
       mpRaceInProgressRef.current = true;
@@ -104729,6 +105010,65 @@
       syncTick();
       mpCountdownTimerRef.current = window.setInterval(syncTick, 80);
     };
+    const clearMpPendingLaunch = () => {
+      if (mpLaunchRetryRef.current !== null) {
+        window.clearTimeout(mpLaunchRetryRef.current);
+        mpLaunchRetryRef.current = null;
+      }
+      if (mpLaunchTimeoutRef.current !== null) {
+        window.clearTimeout(mpLaunchTimeoutRef.current);
+        mpLaunchTimeoutRef.current = null;
+      }
+      mpPendingLaunchRef.current = null;
+    };
+    const finalizeMpHostLaunch = (pendingArg) => {
+      const pending = pendingArg || mpPendingLaunchRef.current;
+      const client = rtcClientRef.current;
+      const eng = engineRef.current;
+      if (!pending || !client || !eng) return;
+      const snap = client.getSnapshot();
+      if (snap.status !== "connected" || snap.role !== "host") {
+        clearMpPendingLaunch();
+        return;
+      }
+      const requiredPeers = snap.peers.filter((p) => p.connected && p.peerId !== snap.localPeerId).map((p) => p.peerId);
+      const missing = requiredPeers.filter((id) => !pending.acked.has(id));
+      if (missing.length > 0) return;
+      if (mpPhaseRef.current !== "lobby" && mpPhaseRef.current !== "finished") {
+        clearMpPendingLaunch();
+        return;
+      }
+      clearMpPendingLaunch();
+      setMpLaunchNotice(null);
+      mpGuestSelectionRef.current = null;
+      setMpGuestSelection(null);
+      const startAtEpochMs = Date.now() + 2600;
+      const launch = {
+        roundId: pending.roundId,
+        mode: pending.mode,
+        worldId: pending.worldId,
+        seed: pending.seed,
+        dayNumber: eng.dayNumber,
+        dayUnits: eng.elapsedDayUnits,
+        auroraSeed: eng.auroraSeed
+      };
+      beginCountdownTransition(pending.worldId, startAtEpochMs, {
+        roundId: pending.roundId,
+        vrSimBiome: pending.vrSimBiome,
+        weather: eng.rolledWeather,
+        dayNumber: launch.dayNumber,
+        dayUnits: launch.dayUnits,
+        auroraSeed: launch.auroraSeed
+      });
+      client.sendMatchStart(
+        pending.worldId,
+        pending.vrSimBiome,
+        eng.rolledWeather,
+        launch.dayNumber,
+        startAtEpochMs,
+        launch
+      );
+    };
     (0, import_react8.useEffect)(() => {
       const wakeMenuAudio = () => {
         engineRef.current?.audio.ensureAudio();
@@ -104742,7 +105082,7 @@
           setRtcSnap(snap);
           if (snap.role === "guest" && snap.biome) {
             const parsedGuestBiome = parseMpWorldSelection(snap.biome);
-            const safeGuestBiome = parsedGuestBiome.isMiniGame ? "desert" : snap.biome;
+            const safeGuestBiome = parsedGuestBiome.isMiniGame ? parsedGuestBiome.miniGameId === "randomWorld" ? formatMpMiniGameSelection("randomWorld") : "desert" : isPlayableWorldId(snap.biome) ? snap.biome : "desert";
             setMpBiome((prev) => prev === safeGuestBiome ? prev : safeGuestBiome);
           }
           for (const peer of snap.peers) {
@@ -104750,7 +105090,30 @@
               engineRef.current?.setRemotePeerAppearance(peer.appearance, peer.peerId);
             }
           }
+          if (snap.role === "host" && snap.status === "connected" && mpPendingLaunchRef.current) {
+            finalizeMpHostLaunch(mpPendingLaunchRef.current);
+          }
+          if (snap.role === "host" && snap.status === "connected" && snap.errorCode === "PEER_CLOSED" && mpPhaseRef.current === "countdown") {
+            clearMpPendingLaunch();
+            if (mpCountdownTimerRef.current !== null) {
+              window.clearInterval(mpCountdownTimerRef.current);
+              mpCountdownTimerRef.current = null;
+            }
+            mpRaceInProgressRef.current = false;
+            setMpCountdownSec(0);
+            engineRef.current?.setCountdownFreeze(false);
+            setMpPhase("lobby");
+            mpPhaseRef.current = "lobby";
+            setMpLaunchNotice("A player left. Launch canceled.");
+          }
           if (snap.status === "idle" || snap.status === "disconnected") {
+            clearMpPendingLaunch();
+            if (mpCountdownTimerRef.current !== null) {
+              window.clearInterval(mpCountdownTimerRef.current);
+              mpCountdownTimerRef.current = null;
+            }
+            mpGuestSelectionRef.current = null;
+            setMpGuestSelection(null);
             engineRef.current?.clearAllRemotePeers();
             engineRef.current?.setCountdownFreeze(false);
             mpRaceInProgressRef.current = false;
@@ -104772,11 +105135,46 @@
             if (app) {
               engineRef.current?.setRemotePeerAppearance(app, senderKey);
             }
+          } else if (pkt.t === "worldSelect") {
+            if (senderKey !== "p1") return;
+            const worldId = pkt.worldId;
+            const mode = pkt.mode === "randomWorld" ? "randomWorld" : "world";
+            const roundId = String(pkt.roundId ?? "");
+            const seedOk = mode === "world" || pkt.seed === null || Number.isFinite(pkt.seed);
+            if (!roundId || !isPlayableWorldId(worldId) || !seedOk) return;
+            if (mpPhaseRef.current === "countdown" || mpPhaseRef.current === "racing") {
+              setMpLaunchNotice("Waiting for the next round");
+              return;
+            }
+            const selection = {
+              roundId,
+              mode,
+              worldId,
+              seed: mode === "randomWorld" ? pkt.seed >>> 0 : null
+            };
+            mpGuestSelectionRef.current = selection;
+            setMpGuestSelection(selection);
+            const worldLabel = BIOME_NAMES_I18N[langRef.current]?.[worldId] || String(worldId).toUpperCase();
+            setMpLaunchNotice(mode === "randomWorld" ? `RANDOM WORLD \u2192 ${worldLabel}` : worldLabel);
+            setMpBiome(mode === "randomWorld" ? formatMpMiniGameSelection("randomWorld") : worldId);
+            rtcClientRef.current?.sendWorldSelectAck(selection);
+          } else if (pkt.t === "worldSelectAck") {
+            const pending = mpPendingLaunchRef.current;
+            if (!pending || String(pkt.roundId ?? "") !== String(pending.roundId) || pkt.worldId !== pending.worldId) return;
+            pending.acked.add(senderKey);
+            finalizeMpHostLaunch(pending);
           } else if (pkt.t === "start") {
-            beginCountdownTransition(pkt.biome, pkt.startAtEpochMs, {
+            const selection = mpGuestSelectionRef.current;
+            if (!selection || String(pkt.roundId ?? "") !== selection.roundId || pkt.worldId !== selection.worldId || !isPlayableWorldId(pkt.worldId)) return;
+            setMpLaunchNotice(null);
+            beginCountdownTransition(pkt.worldId, pkt.startAtEpochMs, {
+              roundId: selection.roundId,
               vrSimBiome: pkt.vrSimBiome,
               weather: pkt.weather,
-              dayNumber: pkt.dayNumber
+              dayNumber: pkt.dayNumber,
+              dayUnits: pkt.dayUnits,
+              auroraSeed: pkt.auroraSeed,
+              randomWorldMode: selection.mode === "randomWorld"
             });
           } else if (pkt.t === "env") {
             engineRef.current?.applyRemoteEnvState(pkt);
@@ -104937,7 +105335,7 @@
         if (!client) return;
         const snap = client.getSnapshot();
         if (snap.status === "connected" && snap.role === "host") {
-          client.sendEnvSync(env.biome, env.vrSimBiome, env.weather, env.dayNumber, env.rolledWeatherDay);
+          client.sendEnvSync(env.biome, env.vrSimBiome, env.weather, env.dayNumber, env.rolledWeatherDay, env.auroraSeed, env.dayUnits);
         }
       };
       eng.onLocalWeatherCleared = () => {
@@ -105078,6 +105476,7 @@
       const client = rtcClientRef.current;
       const eng = engineRef.current;
       if (!client || !eng) return;
+      if (mpPendingLaunchRef.current) return;
       const snap = client.getSnapshot();
       if (snap.status !== "connected" || snap.role !== "host") return;
       if (mpRaceInProgressRef.current && getAlivePeerNames(snap).length > 0) {
@@ -105086,20 +105485,62 @@
       if (mpPhaseRef.current === "lobby" && !mpRaceInProgressRef.current && !snap.allReady) return;
       const unlockedIds = eng.unlockedBiomes || [];
       const parsedMp = parseMpWorldSelection(mpBiome);
-      const isSelectedValid = !parsedMp.isMiniGame && (!LOCKED_BIOME_IDS.includes(parsedMp.biomeId) || unlockedIds.includes(parsedMp.biomeId));
-      const targetBiome = isSelectedValid ? mpBiome : "desert";
-      if (targetBiome !== mpBiome) {
-        setMpBiome(targetBiome);
+      let mode = "world";
+      let worldId = null;
+      let seed = null;
+      if (parsedMp.isMiniGame) {
+        if (parsedMp.miniGameId !== "randomWorld") {
+          setMpBiome("desert");
+          setMpLaunchNotice("That minigame is single-player only.");
+          return;
+        }
+        mode = "randomWorld";
+        seed = rollUnsigned32();
+        worldId = pickRandomWorld(getRandomWorldPool(eng.unlockedBiomes), seed, mpHostLastRandomRef.current);
+        if (!worldId) {
+          setMpLaunchNotice("No unlocked world is available.");
+          return;
+        }
+        mpHostLastRandomRef.current = worldId;
+      } else {
+        worldId = parsedMp.biomeId;
+        if (!isPlayableWorldId(worldId) || LOCKED_BIOME_IDS.includes(worldId) && !unlockedIds.includes(worldId)) {
+          worldId = "desert";
+          setMpBiome("desert");
+        }
       }
-      const startAtEpochMs = Date.now() + 2600;
-      beginCountdownTransition(targetBiome, startAtEpochMs);
-      client.sendMatchStart(
-        targetBiome,
-        targetBiome === "virtualReality" ? eng.vrSimBiome : void 0,
-        eng.rolledWeather,
-        eng.dayNumber,
-        startAtEpochMs
-      );
+      const roundId = mpHasCompletedRoundRef.current ? mpRoundNumberRef.current + 1 : 1;
+      const pending = {
+        roundId,
+        mode,
+        worldId,
+        seed,
+        biome: worldId,
+        vrSimBiome: worldId === "virtualReality" ? eng.vrSimBiome : void 0,
+        acked: /* @__PURE__ */ new Set()
+      };
+      clearMpPendingLaunch();
+      mpPendingLaunchRef.current = pending;
+      mpGuestSelectionRef.current = null;
+      setMpGuestSelection(null);
+      setMpLaunchNotice("Syncing world...");
+      const sendSelect = () => {
+        if (mpPendingLaunchRef.current !== pending) return;
+        client.sendWorldSelect({
+          roundId: pending.roundId,
+          mode: pending.mode,
+          worldId: pending.worldId,
+          seed: pending.seed
+        });
+      };
+      sendSelect();
+      mpLaunchRetryRef.current = window.setTimeout(sendSelect, 700);
+      mpLaunchTimeoutRef.current = window.setTimeout(() => {
+        if (mpPendingLaunchRef.current !== pending) return;
+        clearMpPendingLaunch();
+        setMpLaunchNotice("World sync failed. Try again.");
+      }, 3500);
+      finalizeMpHostLaunch(pending);
     };
     const unlockedBiomesKey = (hud.unlockedBiomes || []).join(",");
     const unlockedMiniGamesKey = (hud.unlockedMiniGames || []).join(",");
@@ -105108,14 +105549,14 @@
     const completedMissionsCount = (missionsState.completedMissions || []).length;
     (0, import_react8.useEffect)(() => {
       const parsedMp = parseMpWorldSelection(mpBiome);
-      if (rtcSnap?.status === "connected" && parsedMp.isMiniGame) {
+      if (rtcSnap?.status === "connected" && parsedMp.isMiniGame && parsedMp.miniGameId !== "randomWorld") {
         setMpBiome((prev) => prev === "desert" ? prev : "desert");
         return;
       }
       if (rtcSnap?.status === "connected" && rtcSnap?.role === "guest") return;
       const unlockedSet = new Set(hud.unlockedBiomes || []);
       const unlockedMgSet = new Set(hud.unlockedMiniGames || []);
-      const isMpLocked = parsedMp.isMiniGame ? !parsedMp.miniGameId || !unlockedMgSet.has(parsedMp.miniGameId) : LOCKED_BIOME_IDS.includes(parsedMp.biomeId) && !unlockedSet.has(parsedMp.biomeId);
+      const isMpLocked = parsedMp.isMiniGame ? !parsedMp.miniGameId || parsedMp.miniGameId !== "randomWorld" || !unlockedMgSet.has(parsedMp.miniGameId) : LOCKED_BIOME_IDS.includes(parsedMp.biomeId) && !unlockedSet.has(parsedMp.biomeId);
       if (isMpLocked) {
         setMpBiome((prev) => prev === "desert" ? prev : "desert");
       }
@@ -105129,7 +105570,8 @@
     (0, import_react8.useEffect)(() => {
       const connected = rtcSnap?.status === "connected";
       if (connected) {
-        if (parseMpWorldSelection(mpBiome).isMiniGame) {
+        const connectedSelection = parseMpWorldSelection(mpBiome);
+        if (connectedSelection.isMiniGame && connectedSelection.miniGameId !== "randomWorld") {
           setMpBiome("desert");
         }
       }
@@ -105243,52 +105685,47 @@
         0,
         ...UPGRADE_CATALOG.filter((u) => u.id !== "allUpgrades").map((item) => getUpgradeLevel(hud.upgrades, item.id))
       );
-      const rec = reconcileBadges({
-        totalRuns: freshStats.totalRuns,
+      if (badgeResetEpochRef.current !== resetEpoch) {
+        badgeResetEpochRef.current = resetEpoch;
+        announcedBadgeIdsRef.current.clear();
+        return;
+      }
+      const rec = reconcileBadges(buildBadgeStats({
+        careerStats: freshStats,
         maxDistanceM: hud.activeMiniGame ? hud.overallBestDistanceM : Math.max(hud.overallBestDistanceM, hud.distanceM),
-        totalCoins: freshStats.totalCoinsCollected,
-        totalDashes: freshStats.totalDashes,
-        totalDucks: freshStats.totalDucks,
         unlockedBiomesCount: unlockedWorlds,
         loginStreak: loadDailyLoginState().currentStreak,
         completedMissionsCount,
-        spinnerJackpotHits: freshStats.spinnerJackpotHits,
-        multiplayerConnected: Math.max(freshStats.multiplayerSessionsConnected, rtcSnap?.status === "connected" ? 1 : 0),
-        multiplayerWins: freshStats.multiplayerWins,
+        isMpConnected: rtcSnap?.status === "connected",
         unlockedCosmeticsCount: unlockedCos,
         maxUpgradeLevel: maxUpg,
-        totalPowerups: freshStats.totalPowerups,
-        combinedScore: hud.combinedScore,
-        underwaterMeters: freshStats.underwaterMeters,
-        highRadSurvived: freshStats.highRadSurvived,
-        dinoEscapes: freshStats.dinoEscapes,
-        heartRegensTriggered: freshStats.heartRegensTriggered,
-        nightsSurvived: freshStats.nightsSurvived,
-        hazardsDodgedCount: freshStats.hazardsDodgedCount,
-        crackEggMax: freshStats.crackEggMax,
-        vrBackwardsDay0Reached: freshStats.vrBackwardsDay0Reached,
-        vrBackwardsNegReached: freshStats.vrBackwardsNegReached,
-        flyMaxSec: freshStats.flyMaxSec,
-        flyMaxCoinsRun: freshStats.flyMaxCoinsRun,
-        speedChangingShiftsMax: freshStats.speedChangingShiftsMax,
-        infiniteRunnerMaxSec: freshStats.infiniteRunnerMaxSec
-      });
-      if (rec.newlyUnlocked.length > 0) {
-        engineRef.current?.audio.powerup();
+        combinedScore: hud.combinedScore
+      }));
+      const newlyAnnounced = [];
+      for (const badge of rec.newlyUnlocked) {
+        if (!announcedBadgeIdsRef.current.has(badge.id)) {
+          announcedBadgeIdsRef.current.add(badge.id);
+          newlyAnnounced.push(badge.id);
+        }
+      }
+      if (newlyAnnounced.length > 0) {
         setBadgeUnlockQueue((prev) => {
-          let changed = false;
           const merged = [...prev];
-          for (const badge of rec.newlyUnlocked) {
-            if (!merged.includes(badge.id)) {
-              merged.push(badge.id);
-              changed = true;
-            }
+          for (const id of newlyAnnounced) {
+            if (!merged.includes(id)) merged.push(id);
           }
-          return changed ? merged : prev;
+          return merged;
         });
+        engineRef.current?.audio.powerup();
       }
     }, [
+      hud.badgeStatsRevision,
       hud.overallBestDistanceM,
+      hud.combinedScore,
+      hud.distanceM,
+      hud.runCoinsCollected,
+      hud.runDashesCount,
+      hud.runDucksCount,
       hud.runPowerupsCount,
       hud.runHeartsHealedCount,
       hud.dayNumber,
@@ -105297,7 +105734,6 @@
       hud.miniGameFlySec,
       hud.miniGameInfSec,
       hud.miniGameSpeedShifts,
-      hud.runCoinsCollected,
       unlockedBiomesKey,
       unlockedCosmeticsKey,
       upgradesKey,
@@ -105342,6 +105778,7 @@
       setResetEpoch((n) => n + 1);
       setMissionNotice(null);
       setSubBiomeToast(null);
+      announcedBadgeIdsRef.current.clear();
       setBadgeUnlockQueue([]);
       prevSubBiomeRef.current = null;
       prevVrSimRef.current = null;
@@ -105421,6 +105858,21 @@
       "DEHYDRATION"
     ];
     const isMpConnected = rtcSnap?.status === "connected";
+    const sharedMaxUpgradeLevel = Math.max(
+      0,
+      ...UPGRADE_CATALOG.filter((u) => u.id !== "allUpgrades").map((item) => getUpgradeLevel(hud.upgrades, item.id))
+    );
+    const sharedBadgeStatuses = computeArcadeBadgesStatus(buildBadgeStats({
+      careerStats,
+      maxDistanceM: hud.activeMiniGame ? hud.overallBestDistanceM : Math.max(hud.overallBestDistanceM, hud.distanceM),
+      unlockedBiomesCount: unlockedWorldsCount,
+      loginStreak: loadDailyLoginState().currentStreak,
+      completedMissionsCount: (missionsState.completedMissions || []).length,
+      isMpConnected,
+      unlockedCosmeticsCount: unlockedCosmeticCount,
+      maxUpgradeLevel: sharedMaxUpgradeLevel,
+      combinedScore: hud.combinedScore
+    }));
     const orderedScreenWarnings = isPlayingDangerActive ? screenWarningOrder.filter((k) => hud.activeWarnings?.includes(k)) : [];
     const primaryWarning = orderedScreenWarnings.length > 0 ? orderedScreenWarnings[0] : null;
     const effectiveDeviceMode = resolveEffectiveDeviceMode(mobilePrefs.deviceMode, detectedPhone);
@@ -105605,6 +106057,15 @@
                         ]
                       }
                     ),
+                    mpLaunchNotice && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+                      "div",
+                      {
+                        id: "mp-launch-notice",
+                        dir: langMeta.dir,
+                        className: "px-3 py-1.5 sm:px-4 sm:py-2 bg-amber-950/95 border-2 border-amber-400 text-[9px] sm:text-xs font-black text-amber-100 pixel-text shadow-2xl max-w-full text-center",
+                        children: mpLaunchNotice
+                      }
+                    ),
                     mpDeathNotice && !hud.mainMenuOpen && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                       "div",
                       {
@@ -105627,39 +106088,7 @@
                     ),
                     badgeUnlockQueue.length > 0 && (() => {
                       const badgeId = badgeUnlockQueue[0];
-                      const badgeStatuses = computeArcadeBadgesStatus({
-                        totalRuns: careerStats.totalRuns,
-                        maxDistanceM: hud.activeMiniGame ? hud.overallBestDistanceM : Math.max(hud.overallBestDistanceM, hud.distanceM),
-                        totalCoins: careerStats.totalCoinsCollected,
-                        totalDashes: careerStats.totalDashes,
-                        totalDucks: careerStats.totalDucks,
-                        unlockedBiomesCount: BIOME_OPTIONS.filter(
-                          (b) => !LOCKED_BIOME_IDS.includes(b.id) || (hud.unlockedBiomes || []).includes(b.id)
-                        ).length,
-                        loginStreak: loadDailyLoginState().currentStreak,
-                        completedMissionsCount: (missionsState.completedMissions || []).length,
-                        spinnerJackpotHits: careerStats.spinnerJackpotHits,
-                        multiplayerConnected: Math.max(careerStats.multiplayerSessionsConnected, rtcSnap?.status === "connected" ? 1 : 0),
-                        multiplayerWins: careerStats.multiplayerWins,
-                        unlockedCosmeticsCount: 0,
-                        maxUpgradeLevel: 0,
-                        totalPowerups: careerStats.totalPowerups,
-                        combinedScore: hud.combinedScore,
-                        underwaterMeters: careerStats.underwaterMeters,
-                        highRadSurvived: careerStats.highRadSurvived,
-                        dinoEscapes: careerStats.dinoEscapes,
-                        heartRegensTriggered: careerStats.heartRegensTriggered,
-                        nightsSurvived: careerStats.nightsSurvived,
-                        hazardsDodgedCount: careerStats.hazardsDodgedCount,
-                        crackEggMax: careerStats.crackEggMax,
-                        vrBackwardsDay0Reached: careerStats.vrBackwardsDay0Reached,
-                        vrBackwardsNegReached: careerStats.vrBackwardsNegReached,
-                        flyMaxSec: careerStats.flyMaxSec,
-                        flyMaxCoinsRun: careerStats.flyMaxCoinsRun,
-                        speedChangingShiftsMax: careerStats.speedChangingShiftsMax,
-                        infiniteRunnerMaxSec: careerStats.infiniteRunnerMaxSec
-                      });
-                      const badgeMeta = badgeStatuses.find((b) => b.id === badgeId);
+                      const badgeMeta = sharedBadgeStatuses.find((b) => b.id === badgeId);
                       if (!badgeMeta) return null;
                       const locB = getLocalizedBadge(badgeMeta.id, lang);
                       const badgeTitle = locB?.name || badgeMeta.name;
@@ -105913,18 +106342,6 @@
                         )
                       ] }),
                       (hud.biome === "frost" || Boolean(hud.activeMiniGame) || hud.dinoChaseActive || hud.shieldActive || hud.magnetTimer > 0 || hud.isDucking && !hud.paused || !hud.mainMenuOpen && !hud.paused && !hud.gameOver) && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "flex flex-wrap items-center gap-1 sm:gap-1.5", children: [
-                        hud.biome === "frost" && /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
-                          "div",
-                          {
-                            id: "hud-aurora-badge",
-                            className: "game-hud-panel px-2 py-0.5 bg-emerald-950/90 border border-emerald-400/80 rounded text-[8px] sm:text-[10px] text-emerald-200 shadow-md pixel-text",
-                            children: [
-                              ui.auroraLabel,
-                              ": ",
-                              ui.auroraLevels[hud.auroraIntensity]
-                            ]
-                          }
-                        ),
                         hud.activeMiniGame === "crackTheEgg" && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                           "div",
                           {
@@ -106559,8 +106976,9 @@
                   (opt) => !LOCKED_BIOME_IDS.includes(opt.id) || (hud.unlockedBiomes || []).includes(opt.id)
                 );
                 const parsedResultsWorld = parseMpWorldSelection(mpBiome);
-                const safeResultsBiome = parsedResultsWorld.isMiniGame ? "desert" : mpBiome;
-                const mpWorldDisplayName = BIOME_NAMES_I18N[lang][safeResultsBiome] || safeResultsBiome.toUpperCase();
+                const safeResultsBiome = parsedResultsWorld.miniGameId === "randomWorld" ? formatMpMiniGameSelection("randomWorld") : parsedResultsWorld.isMiniGame ? "desert" : mpBiome;
+                const mpResolvedGuestName = mpGuestSelection ? BIOME_NAMES_I18N[lang][mpGuestSelection.worldId] || String(mpGuestSelection.worldId).toUpperCase() : "";
+                const mpWorldDisplayName = parsedResultsWorld.miniGameId === "randomWorld" ? mpResolvedGuestName ? `RANDOM WORLD \u2192 ${mpResolvedGuestName}` : "RANDOM WORLD" : BIOME_NAMES_I18N[lang][safeResultsBiome] || safeResultsBiome.toUpperCase();
                 return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                   "div",
                   {
@@ -106678,12 +107096,17 @@
                                 onChange: (e) => {
                                   const nextVal = e.target.value;
                                   const parsed = parseMpWorldSelection(nextVal);
-                                  if (parsed.isMiniGame) return;
-                                  if (!unlockedBiomeOptions.some((o) => o.id === parsed.biomeId)) return;
+                                  if (parsed.isMiniGame && parsed.miniGameId !== "randomWorld") return;
+                                  if (parsed.isMiniGame) {
+                                    if (!(hud.unlockedMiniGames || []).includes("randomWorld")) return;
+                                  } else if (!unlockedBiomeOptions.some((o) => o.id === parsed.biomeId)) return;
                                   setMpBiome(nextVal);
                                 },
                                 className: "w-full bg-slate-950 border-2 border-amber-400/70 px-2.5 py-2 text-xs text-white pixel-text",
-                                children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabBiomes, children: unlockedBiomeOptions.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: opt.id, children: BIOME_NAMES_I18N[lang][opt.id] || opt.name.toUpperCase() }, opt.id)) })
+                                children: [
+                                  /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabBiomes, children: unlockedBiomeOptions.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: opt.id, children: BIOME_NAMES_I18N[lang][opt.id] || opt.name.toUpperCase() }, opt.id)) }),
+                                  /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabMinigames, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: formatMpMiniGameSelection("randomWorld"), children: "\u{1F3B2} RANDOM WORLD" }, "randomWorld") })
+                                ]
                               }
                             ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
                               "div",
@@ -107190,49 +107613,24 @@
                             const currentThemeLabel = ui.worldPageThemes[safeWorldPage] || "";
                             const totalCombinedWorlds = BIOME_OPTIONS.length + MINI_GAMES_CATALOG.length;
                             const unlockedMgList = hud.unlockedMiniGames || [];
-                            const mgBadgeStatuses = onMiniGamePage ? computeArcadeBadgesStatus({
-                              totalRuns: careerStats.totalRuns,
-                              maxDistanceM: hud.overallBestDistanceM,
-                              totalCoins: careerStats.totalCoinsCollected,
-                              totalDashes: careerStats.totalDashes,
-                              totalDucks: careerStats.totalDucks,
-                              unlockedBiomesCount: unlockedWorldsCount,
-                              loginStreak: loadDailyLoginState().currentStreak,
-                              completedMissionsCount: (missionsState.completedMissions || []).length,
-                              spinnerJackpotHits: careerStats.spinnerJackpotHits,
-                              multiplayerConnected: Math.max(careerStats.multiplayerSessionsConnected, isMpConnected ? 1 : 0),
-                              multiplayerWins: careerStats.multiplayerWins,
-                              unlockedCosmeticsCount: unlockedCosmeticCount,
-                              maxUpgradeLevel: 0,
-                              totalPowerups: careerStats.totalPowerups,
-                              combinedScore: hud.combinedScore,
-                              underwaterMeters: careerStats.underwaterMeters,
-                              highRadSurvived: careerStats.highRadSurvived,
-                              dinoEscapes: careerStats.dinoEscapes,
-                              heartRegensTriggered: careerStats.heartRegensTriggered,
-                              nightsSurvived: careerStats.nightsSurvived,
-                              hazardsDodgedCount: careerStats.hazardsDodgedCount,
-                              crackEggMax: careerStats.crackEggMax,
-                              vrBackwardsDay0Reached: careerStats.vrBackwardsDay0Reached,
-                              vrBackwardsNegReached: careerStats.vrBackwardsNegReached,
-                              flyMaxSec: careerStats.flyMaxSec,
-                              flyMaxCoinsRun: careerStats.flyMaxCoinsRun,
-                              speedChangingShiftsMax: careerStats.speedChangingShiftsMax,
-                              infiniteRunnerMaxSec: careerStats.infiniteRunnerMaxSec
-                            }) : [];
+                            const mgBadgeStatuses = onMiniGamePage ? sharedBadgeStatuses : [];
                             const getMiniGameBestLabel = (id) => {
+                              if (id === "randomWorld") return "RANDOM";
                               if (id === "infiniteRunner") return `${careerStats.infiniteRunnerMaxSec ?? 0}s`;
                               if (id === "crackTheEgg") return `${careerStats.crackEggMax ?? 0} EGGS`;
                               if (id === "vrBackwards") return `DAY ${careerStats.vrBackwardsLowestDay ?? 2}`;
                               if (id === "iBelieveICanFly") return `${careerStats.flyMaxSec ?? 0}s`;
-                              return `${careerStats.speedChangingShiftsMax ?? 0} SHIFTS`;
+                              if (id === "speedChanging") return `${careerStats.speedChangingShiftsMax ?? 0} SHIFTS`;
+                              return "\u2014";
                             };
                             const getMiniGamePlays = (id) => {
+                              if (id === "randomWorld") return 0;
                               if (id === "infiniteRunner") return careerStats.infiniteRunnerPlays ?? 0;
                               if (id === "crackTheEgg") return careerStats.crackEggPlays ?? 0;
                               if (id === "vrBackwards") return careerStats.vrBackwardsPlays ?? 0;
                               if (id === "iBelieveICanFly") return careerStats.flyPlays ?? 0;
-                              return careerStats.speedChangingPlays ?? 0;
+                              if (id === "speedChanging") return careerStats.speedChangingPlays ?? 0;
+                              return 0;
                             };
                             const mgSliceStart = (safeWorldPage - normalWorldPages) * 4;
                             const activeMgPageSlice = onMiniGamePage ? MINI_GAMES_CATALOG.slice(mgSliceStart, mgSliceStart + 4) : [];
@@ -108648,45 +109046,7 @@
                             }
                           ),
                           customTab === "badges" && (() => {
-                            const maxUpgLevel = Math.max(
-                              0,
-                              ...UPGRADE_CATALOG.filter((u) => u.id !== "allUpgrades").map(
-                                (item) => getUpgradeLevel(hud.upgrades, item.id)
-                              )
-                            );
-                            const badgeStatus = computeArcadeBadgesStatus({
-                              totalRuns: careerStats.totalRuns,
-                              maxDistanceM: hud.overallBestDistanceM,
-                              totalCoins: careerStats.totalCoinsCollected,
-                              totalDashes: careerStats.totalDashes,
-                              totalDucks: careerStats.totalDucks,
-                              unlockedBiomesCount: unlockedWorldsCount,
-                              loginStreak: loadDailyLoginState().currentStreak,
-                              completedMissionsCount: (missionsState.completedMissions || []).length,
-                              spinnerJackpotHits: careerStats.spinnerJackpotHits,
-                              multiplayerConnected: Math.max(
-                                careerStats.multiplayerSessionsConnected,
-                                isMpConnected ? 1 : 0
-                              ),
-                              multiplayerWins: careerStats.multiplayerWins,
-                              unlockedCosmeticsCount: unlockedCosmeticCount,
-                              maxUpgradeLevel: maxUpgLevel,
-                              totalPowerups: careerStats.totalPowerups,
-                              combinedScore: hud.combinedScore,
-                              underwaterMeters: careerStats.underwaterMeters,
-                              highRadSurvived: careerStats.highRadSurvived,
-                              dinoEscapes: careerStats.dinoEscapes,
-                              heartRegensTriggered: careerStats.heartRegensTriggered,
-                              nightsSurvived: careerStats.nightsSurvived,
-                              hazardsDodgedCount: careerStats.hazardsDodgedCount,
-                              crackEggMax: careerStats.crackEggMax,
-                              vrBackwardsDay0Reached: careerStats.vrBackwardsDay0Reached,
-                              vrBackwardsNegReached: careerStats.vrBackwardsNegReached,
-                              flyMaxSec: careerStats.flyMaxSec,
-                              flyMaxCoinsRun: careerStats.flyMaxCoinsRun,
-                              speedChangingShiftsMax: careerStats.speedChangingShiftsMax,
-                              infiniteRunnerMaxSec: careerStats.infiniteRunnerMaxSec
-                            });
+                            const badgeStatus = sharedBadgeStatuses;
                             const unlockedCount = badgeStatus.filter((b) => b.unlocked).length;
                             return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { id: "badges-panel", className: "menu-card-panel pixel-box bg-slate-950 border-2 border-amber-500/60 p-3 flex flex-col gap-3 text-start", children: [
                               /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-800 pb-2", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { children: [
@@ -109007,7 +109367,7 @@
                                           (opt) => !LOCKED_BIOME_IDS.includes(opt.id) || (hud.unlockedBiomes || []).includes(opt.id)
                                         );
                                         const unlockedMiniGameOptions = MINI_GAMES_CATALOG.filter(
-                                          (mg) => (hud.unlockedMiniGames || []).includes(mg.id)
+                                          (mg) => (hud.unlockedMiniGames || []).includes(mg.id) && (!isConnected || mg.id === "randomWorld")
                                         );
                                         return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("label", { className: "pixel-box pixel-subcard h-full bg-slate-900 border-2 border-slate-700 p-2.5 flex flex-col justify-between gap-1.5", children: [
                                           /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "text-[9px] text-amber-300 font-bold pixel-text", children: ui.selectBiome }),
@@ -109015,12 +109375,12 @@
                                             "select",
                                             {
                                               id: "mp-biome-select",
-                                              value: isConnected && parseMpWorldSelection(mpBiome).isMiniGame ? "desert" : mpBiome,
+                                              value: isConnected && parseMpWorldSelection(mpBiome).isMiniGame && parseMpWorldSelection(mpBiome).miniGameId !== "randomWorld" ? "desert" : mpBiome,
                                               disabled: mpPhase !== "lobby",
                                               onChange: (e) => {
                                                 const nextVal = e.target.value;
                                                 const parsed = parseMpWorldSelection(nextVal);
-                                                if (isConnected && parsed.isMiniGame) return;
+                                                if (isConnected && parsed.isMiniGame && parsed.miniGameId !== "randomWorld") return;
                                                 const allowed = parsed.isMiniGame ? Boolean(parsed.miniGameId && unlockedMiniGameOptions.some((m) => m.id === parsed.miniGameId)) : unlockedBiomeOptions.some((o) => o.id === parsed.biomeId);
                                                 if (!allowed) return;
                                                 setMpBiome(nextVal);
@@ -109032,7 +109392,7 @@
                                               className: "w-full bg-slate-950 border-2 border-slate-600 px-2.5 py-1.5 text-xs text-white pixel-text disabled:opacity-60",
                                               children: [
                                                 /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabBiomes, children: unlockedBiomeOptions.map((opt) => /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("option", { value: opt.id, children: BIOME_NAMES_I18N[lang][opt.id] || opt.name.toUpperCase() }, opt.id)) }),
-                                                !isConnected && unlockedMiniGameOptions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabMinigames, children: unlockedMiniGameOptions.map((mg) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("option", { value: formatMpMiniGameSelection(mg.id), children: [
+                                                unlockedMiniGameOptions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("optgroup", { label: ui.tabMinigames, children: unlockedMiniGameOptions.map((mg) => /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("option", { value: formatMpMiniGameSelection(mg.id), children: [
                                                   mg.icon,
                                                   " ",
                                                   mg.name.toUpperCase()
