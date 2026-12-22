@@ -2,13 +2,72 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Pixel Runner Horizons — 20-Biome Pixel Edition</title>
-    <meta name="description" content="Pure pixel endless runner across 20 handcrafted worlds with dynamic weather, Web Audio synth, and full runner customization." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#020617" />
+    <title>Pixel Runner Horizons — 48 Worlds + 6 Minigames · Pixel Edition</title>
+    <meta name="description" content="Pure pixel endless runner across 48 handcrafted worlds and 6 minigames with dynamic weather, Web Audio synth, and full runner customization." />
     <link rel="stylesheet" href="./styles.css" />
     <script defer src="./game.js"></script>
   </head>
-  <body class="bg-slate-950 text-slate-100 select-none overflow-hidden" data-state="title">
-    <div id="root"></div>
+  <body class="bg-slate-950 text-slate-100 select-none overflow-hidden" data-state="loading">
+    <div id="root">
+      <!-- 9: loading screen. It shows before the game script runs. The app replaces it when ready. -->
+      <div id="loading-screen" role="status" aria-live="polite">
+        <div class="ls-pixels" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <h1 class="ls-title">PIXEL RUNNER HORIZONS</h1>
+        <p class="ls-sub" id="ls-text">LOADING 48 WORLDS + 6 MINIGAMES…</p>
+        <div class="ls-bar" aria-hidden="true"><b></b></div>
+        <p class="ls-hint">First load can take a few seconds.</p>
+        <button type="button" class="ls-retry" id="ls-retry">Reload the game</button>
+        <span class="ls-sr" id="ls-live" aria-live="polite"></span>
+      </div>
+    </div>
+    <noscript>Pixel Runner Horizons needs JavaScript. Please turn it on.</noscript>
+    <script>
+      (function () {
+        var started = Date.now();
+        var screen = document.getElementById("loading-screen");
+        var text = document.getElementById("ls-text");
+        var live = document.getElementById("ls-live");
+        var retry = document.getElementById("ls-retry");
+        if (retry) retry.addEventListener("click", function () { window.location.reload(); });
+        // Slow progress messages while the big script downloads.
+        var steps = ["LOADING THE ENGINE…", "BUILDING 48 WORLDS + 6 MINIGAMES…", "ALMOST THERE…"];
+        var step = 0;
+        var ticker = window.setInterval(function () {
+          if (!screen || !document.body.contains(screen) || !text) { window.clearInterval(ticker); return; }
+          step = Math.min(step + 1, steps.length - 1);
+          text.textContent = steps[step];
+        }, 4000);
+        function showError() {
+          if (!screen || !document.body.contains(screen)) return;
+          window.clearInterval(ticker);
+          screen.classList.add("ls-error");
+          screen.setAttribute("role", "alert");
+          text.textContent = "Could not load the game (" + Math.round((Date.now() - started) / 1000) + "s). Check your connection and try again.";
+          document.title = "Pixel Runner Horizons — could not load";
+          if (live) live.textContent = text.textContent;
+        }
+        function fail() {
+          if (!document.body.contains(screen)) return;
+          if (!text) return;
+          text.textContent = "Could not load the game. Check your connection and try again.";
+          showError();
+        }
+        window.addEventListener("error", function (e) {
+          if (e && e.target && e.target.tagName === "SCRIPT") fail();
+        }, true);
+        window.addEventListener("prh:ready", function () {
+          window.clearInterval(ticker);
+          if (screen && screen.parentNode) screen.parentNode.removeChild(screen);
+          document.body.dataset.state = "ready";
+        });
+        // If the game is still not ready after 15 seconds, show the error and a reload button.
+        window.setTimeout(function () { if (document.body.dataset.state !== "ready") showError(); }, 15000);
+        // If the script file cannot be fetched, browsers fire an error on the script tag.
+        var gameScript = document.querySelector('script[src="./game.js"]');
+        if (gameScript) gameScript.addEventListener("error", fail);
+      })();
+    </script>
   </body>
 </html>

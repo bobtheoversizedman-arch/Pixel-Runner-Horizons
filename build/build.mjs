@@ -1,0 +1,144 @@
+// Build script for Pixel Runner Horizons.
+// Runs with: node build/build.mjs
+//
+// It reads src/bundle/legacy.js (the old single-file bundle), removes the bundled
+// copies of React, ReactDOM, qrcode and jsQR, and lets esbuild use the packages
+// from node_modules instead. Then it applies the source patches from
+// build/patches.mjs and writes game.js and styles.css.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { ALL_PATCHES } from "./patches.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+const write = (p, s) => fs.writeFileSync(path.join(root, p), s);
+
+// ---- 1. Cut the legacy bundle into parts -------------------------------------
+let legacy = read("src/bundle/legacy.js");
+const open = legacy.indexOf("(() => {");
+const close = legacy.indexOf("/*! Bundled license information:");
+if (close < 0) throw new Error("Cannot find the license footer of the legacy bundle.");
+if (open < 0 || close < 0 || close < open) throw new Error("Cannot find the legacy bundle wrapper.");
+
+const legacyBanner = legacy.slice(0, open).replace(/\r?\n$/, "\n");
+const header = legacyBanner + "(() => {";
+const body = legacy.slice(open + "(() => {".length, close);
+
+// The bundled npm code is everything before the first real source anchor.
+const srcStart = body.indexOf("\n  // src/main.tsx\n");
+if (srcStart < 0) throw new Error("Cannot find the first source anchor in the legacy bundle.");
+const src = body.slice(srcStart);
+
+// The legacy code calls require_react(), require_react_dom(), require_jsx_runtime(),
+// require_client(), require_browser() (qrcode) and require_jsQR() (jsQR). These
+// helpers were created by the old bundler. We re-create them with real imports.
+const importBlock = `\n  // ── npm packages (replaces the old bundled copies) ────────────────────────
+  const __legacyReact = __toESM(React, 1);
+  const __legacyReactDom = __toESM(ReactDOM, 1);
+  const __legacyJsx = __toESM(JsxRuntime, 1);
+  function require_react() { return __legacyReact; }
+  function require_react_dom() { return __legacyReactDom; }
+  function require_jsx_runtime() { return __legacyJsx; }
+  function require_client() { return ReactDomClient; }
+  function require_browser() { return QRCode; }
+  function require_jsQR() { return jsQR; }
+`;
+const importNames = `import * as React from "react";
+import * as ReactDOM from "react-dom";
+import * as JsxRuntime from "react/jsx-runtime";
+import * as ReactDomClient from "react-dom/client";
+import * as QRCode from "qrcode";
+import jsQR from "jsqr";
+`;
+
+// The old top comment copies the license texts of React. Keep it short.
+const newHeader = "(() => {\n";
+
+let code = importBlock + src;
+// note: importBlock references names imported at the top of the generated entry file
+// (see bundleInput below). esbuild keeps the imports at top level.
+
+// ---- 2. Apply the source patches ----------------------------------------------
+const log = [];
+for (const patch of ALL_PATCHES) {
+  const count = code.split(patch.old).length - 1;
+  if (count !== 1) {
+    let head = "";
+    for (const ch of patch.old.slice(0, 80)) head += ch === "\n" ? "\\n" : ch === " " ? "_" : ch;
+    throw new Error(`[patch ${patch.name}] expected exactly 1 match, found ${count}.\nAnchor: ${head}`);
+  }
+  const atOld = code.indexOf(patch.old);
+  code = code.slice(0, atOld) + patch.new + code.slice(atOld + patch.old.length);
+  // Replacements are literal text: make sure "$" in the new text is never read as a pattern.
+  if (patch.new.includes("$")) throw new Error(`[patch ${patch.name}] new text contains "$".`);
+  if (patch.tail) {
+    // Find the end of the App return after the patched call and close the outer call there.
+    const endText = patch.tail;
+    const endAt = code.indexOf(endText, code.indexOf(patch.new, atOld) + patch.new.length - 60);
+    if (endAt < 0) throw new Error(`[patch ${patch.name}] end of App return not found.`);
+    code = code.slice(0, endAt) + patch.tailNew + code.slice(endAt + endText.length);
+  }
+  log.push(patch.name);
+}
+
+// ---- 3. Write the generated entry and bundle it -------------------------------
+const genDir = path.join(root, "build", ".generated");
+fs.mkdirSync(genDir, { recursive: true });
+const entry = path.join(genDir, "entry.js");
+const exportTail = `\n  return { generateRandomMission, generateDailyMissions, BIOME_OPTIONS, MINI_GAMES_CATALOG, DEFAULT_UNLOCKED_BIOMES };\n})();\n`;
+// keep a hook for the test build only: expose nothing on window in the browser build.
+const testHook = process.env.PRH_TEST_BUILD === "1"
+  ? `\n  window.__prhTest = { generateRandomMission, generateDailyMissions, BIOME_OPTIONS, MINI_GAMES_CATALOG, DEFAULT_UNLOCKED_BIOMES };\n`
+  : "";
+// code (the first tail of it) ends with "})();\n" - that is the close of the legacy IIFE.
+// Cut it from the PATCHED code, not from src, so every patch is kept. We close our own IIFE below.
+const entryHead = importBlock;
+const bodyCode = code.slice(entryHead.length);
+const appClose = "})();\n";
+const closeAt = bodyCode.lastIndexOf(appClose);
+if (closeAt < 0) throw new Error("Cannot find the app close in the patched source.");
+const srcCode = bodyCode.slice(0, closeAt);
+const entrySource = `${importNames}\n(() => {\n${importBlock}${srcCode}${testHook}\n})();\n`;
+fs.writeFileSync(entry, entrySource);
+
+const outfile = process.env.PRH_OUTFILE || path.join(root, "game.js");
+await build({
+  entryPoints: [entry],
+  absWorkingDir: root,
+  bundle: true,
+  format: "iife",
+  target: ["es2020"],
+  minify: true,
+  legalComments: "none",
+  charset: "utf8",
+  outfile,
+  logLevel: "warning",
+});
+
+// ---- 3b. Check the output: every patched change must be in game.js ------------
+const outCode = fs.readFileSync(outfile, "utf8");
+// The build is minified, so string values stay but local names change.
+const mustContain = [
+  ["7 live region", "sr-live-region"],
+  ["7 dialog label", "main-menu-title"],
+  ["9 loading screen hand-off", "loading-screen"],
+  ["9 ready event", "prh:ready"],
+  ["8 general daily mission", "across your runs"],
+  ["1 world count", "MINIGAME\""],
+];
+const missing = mustContain.filter(([, k]) => !outCode.includes(k)).map(([n]) => n);
+if (missing.length > 0) throw new Error("game.js is missing patched changes: " + missing.join(", "));
+
+// ---- 4. Styles: compiled Tailwind file + our small add-on ---------------------
+const tailwind = read("styles.css");
+const addonMarker = "/* ===== Pixel Runner add-on styles (src/addon.css) ===== */";
+if (!tailwind.includes(addonMarker)) {
+  const addon = read("src/addon.css");
+  write("styles.css", `${tailwind.trimEnd()}\n\n${addonMarker}\n${addon}`);
+}
+
+const size = (fs.statSync(outfile).size / (1024 * 1024)).toFixed(2);
+console.log(`game.js built: ${size} MB, ${log.length} patches applied, ${entrySource.split("\n").length} source lines`);

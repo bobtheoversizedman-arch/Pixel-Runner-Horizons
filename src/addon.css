@@ -1,0 +1,152 @@
+/* Added styles for accessibility, touch and the loading screen. */
+.__prhAddonMarker { display: contents; }
+
+/* 7: clear focus ring for keyboard users. Mouse clicks do not show it. */
+:where(button, a, input, select, textarea, [role="tab"], [tabindex]):focus-visible {
+  outline: 3px solid #facc15;
+  outline-offset: 2px;
+}
+
+/* 4: game buttons respond fast on touch screens and never start a double-tap zoom. */
+.game-btn,
+.biome-card-btn,
+.biome-page-btn,
+.chrome-tab,
+.garage-slot-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 4: bigger tap targets on touch devices (at least 44px). */
+@media (pointer: coarse) {
+  .game-btn,
+  .biome-card-btn,
+  .biome-page-btn,
+  .chrome-tab {
+    min-height: 44px;
+  }
+  .chrome-tabs-bar {
+    scroll-snap-type: x proximity;
+  }
+  .chrome-tab {
+    scroll-snap-align: start;
+  }
+  #mobile-touch-controls button {
+    min-height: 52px;
+  }
+}
+
+/* 4: let the menu scroll smoothly with a finger, and keep clear of phone notches. */
+.chrome-tab-frame,
+.menu-modal-container {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#main-menu-overlay,
+#settings-modal,
+#mp-qr-zoom-modal {
+  padding-top: max(0px, env(safe-area-inset-top));
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+
+/* 9: loading screen (static HTML in index.html). */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: #020617;
+  color: #e2e8f0;
+  font-family: ui-monospace, "Courier New", monospace;
+  text-align: center;
+  user-select: none;
+}
+#loading-screen .ls-title {
+  margin: 0;
+  font-size: clamp(16px, 4.5vw, 28px);
+  letter-spacing: 0.06em;
+  color: #fde047;
+  text-shadow: 3px 3px 0 #7c2d12;
+}
+#loading-screen .ls-sub {
+  margin: 0;
+  font-size: clamp(10px, 2.6vw, 13px);
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+}
+#loading-screen .ls-pixels {
+  display: flex;
+  gap: 6px;
+  height: 28px;
+}
+#loading-screen .ls-pixels i {
+  display: block;
+  width: 22px;
+  height: 22px;
+  background: #fbbf24;
+  box-shadow: inset -4px -4px 0 #b45309;
+  animation: ls-bounce 0.9s steps(3, end) infinite;
+}
+#loading-screen .ls-pixels i:nth-child(2) { animation-delay: 0.15s; background: #38bdf8; box-shadow: inset -4px -4px 0 #0369a1; }
+#loading-screen .ls-pixels i:nth-child(3) { animation-delay: 0.3s; background: #34d399; box-shadow: inset -4px -4px 0 #047857; }
+#loading-screen .ls-pixels i:nth-child(4) { animation-delay: 0.45s; background: #f472b6; box-shadow: inset -4px -4px 0 #9d174d; }
+@keyframes ls-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+#loading-screen .ls-bar {
+  width: min(260px, 70vw);
+  height: 12px;
+  border: 3px solid #475569;
+  background: #0f172a;
+  padding: 2px;
+  box-sizing: border-box;
+}
+#loading-screen .ls-bar b {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: #fbbf24;
+  animation: ls-fill 1.4s steps(8, end) infinite alternate;
+}
+@keyframes ls-fill {
+  from { width: 10%; }
+  to { width: 100%; }
+}
+#loading-screen .ls-hint {
+  margin: 0;
+  font-size: clamp(9px, 2.4vw, 12px);
+  color: #64748b;
+}
+#loading-screen .ls-retry {
+  display: none;
+  padding: 10px 18px;
+  min-height: 44px;
+  border: 3px solid #f472b6;
+  background: #831843;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#loading-screen.ls-error .ls-pixels,
+#loading-screen.ls-error .ls-bar { display: none; }
+#loading-screen.ls-error .ls-retry { display: inline-block; }
+#loading-screen .ls-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading-screen .ls-pixels i,
+  #loading-screen .ls-bar b { animation: none; }
+}
