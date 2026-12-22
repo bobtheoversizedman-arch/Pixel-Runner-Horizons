@@ -100,7 +100,7 @@ const entry = path.join(genDir, "entry.js");
 const exportTail = `\n  return { generateRandomMission, generateDailyMissions, BIOME_OPTIONS, MINI_GAMES_CATALOG, DEFAULT_UNLOCKED_BIOMES };\n})();\n`;
 // keep a hook for the test build only: expose nothing on window in the browser build.
 const testHook = process.env.PRH_TEST_BUILD === "1"
-  ? `\n  window.__prhTest = { generateRandomMission, generateDailyMissions, BIOME_OPTIONS, MINI_GAMES_CATALOG, DEFAULT_UNLOCKED_BIOMES };\n`
+  ? `\n  window.__prhTest = { generateRandomMission, generateDailyMissions, BIOME_OPTIONS, MINI_GAMES_CATALOG, DEFAULT_UNLOCKED_BIOMES, getWeeklyEvent, PRH_PETS, PixelRunnerEngine, BOSS_MAX_HP };\n`
   : "";
 // code (the first tail of it) ends with "})();\n" - that is the close of the legacy IIFE.
 // Cut it from the PATCHED code, not from src, so every patch is kept. We close our own IIFE below.
@@ -171,21 +171,33 @@ const outCode = fs.readFileSync(outfile, "utf8");
 const mustContain = [
   ["7 live region", "sr-live-region"],
   ["7 dialog label", "main-menu-title"],
-  ["9 loading screen hand-off", "loading-screen"],
-  ["9 ready event", "prh:ready"],
+  ["9 loading screen hand-off", "prh:ready"],
   ["8 general daily mission", "across your runs"],
   ["1 world count", "MINIGAME\""],
+  ["10 magic pets", "pixel_runner_pets_v1"],
+  ["10 boss run", "bossRun"],
+  ["10 weekly event", "weekly-event-banner"],
+  ["10 volume control", "pixel_runner_volume_v1"],
 ];
+// index.html holds the loading screen script and must keep the 2 second minimum and zoom support.
+const outHtml = read("index.html");
+const mustContainHtml = [
+  ["9 loading screen markup", "loading-screen"],
+  ["9 loading screen 2 s minimum", "MIN_LOAD_MS"],
+  ["9 loading screen ready event", "prh:ready"],
+  ["4 zoom allowed in viewport", "user-scalable=yes"],
+];
+const missingHtml = mustContainHtml.filter(([, k]) => !outHtml.includes(k)).map(([n]) => n);
+if (missingHtml.length > 0) throw new Error("index.html is missing patched changes: " + missingHtml.join(", "));
 const missing = mustContain.filter(([, k]) => !outCode.includes(k)).map(([n]) => n);
 if (missing.length > 0) throw new Error("game.js is missing patched changes: " + missing.join(", "));
 
 // ---- 4. Styles: compiled Tailwind file + our small add-on ---------------------
-const tailwind = read("styles.css");
 const addonMarker = "/* ===== Pixel Runner add-on styles (src/addon.css) ===== */";
-if (!tailwind.includes(addonMarker)) {
-  const addon = read("src/addon.css");
-  write("styles.css", `${tailwind.trimEnd()}\n\n${addonMarker}\n${addon}`);
-}
+const stylesNow = read("styles.css");
+// Tailwind part = everything before the add-on marker. The add-on part is always re-read from src/addon.css.
+const tailwind = (stylesNow.includes(addonMarker) ? stylesNow.slice(0, stylesNow.indexOf(addonMarker)) : stylesNow).trimEnd();
+write("styles.css", `${tailwind}\n\n${addonMarker}\n${read("src/addon.css")}`);
 
 const size = (fs.statSync(outfile).size / (1024 * 1024)).toFixed(2);
 console.log(`game.js built: ${size} MB, ${log.length} patches applied, ${entrySource.split("\n").length} source lines`);

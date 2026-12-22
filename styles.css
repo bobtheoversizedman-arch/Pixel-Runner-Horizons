@@ -3,6 +3,7 @@
 
 /* ===== Pixel Runner add-on styles (src/addon.css) ===== */
 /* Added styles for accessibility, touch and the loading screen. */
+.__prhAddonMarker { display: contents; }
 
 /* 7: clear focus ring for keyboard users. Mouse clicks do not show it. */
 :where(button, a, input, select, textarea, [role="tab"], [tabindex]):focus-visible {
@@ -10,14 +11,38 @@
   outline-offset: 2px;
 }
 
-/* 4: game buttons respond fast on touch screens and never start a double-tap zoom. */
+/* 4: buttons still hide the blue tap highlight. Zoom stays on: touch-action: manipulation is NOT used,
+   because it blocks double-tap zoom. Pinch zoom and double-tap zoom work on the whole page. */
 .game-btn,
 .biome-card-btn,
 .biome-page-btn,
 .chrome-tab,
 .garage-slot-btn {
-  touch-action: manipulation;
+  touch-action: auto;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Allow pinch zoom and double-tap zoom everywhere (do not block zoom on the game stage or menus).
+   Tailwind's base CSS sets touch-action: none on html, body, #root and .touch-none buttons.
+   These rules override that so the browser can zoom. */
+html, body, #root {
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+.game-stage,
+.game-canvas,
+#main-menu-overlay,
+#settings-modal,
+#root * {
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+/* Buttons go after #root * so they win: a tap still fires at once, and a double tap zooms the page. */
+#root .touch-none,
+#root .game-btn,
+#root .biome-card-btn,
+#root .biome-page-btn,
+#root .chrome-tab,
+#root .garage-slot-btn {
+  touch-action: auto !important;
 }
 
 /* 4: bigger tap targets on touch devices (at least 44px). */
@@ -43,7 +68,7 @@
 .chrome-tab-frame,
 .menu-modal-container {
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y pinch-zoom;
   overscroll-behavior: contain;
 }
 #main-menu-overlay,
@@ -153,3 +178,153 @@
   #loading-screen .ls-pixels i,
   #loading-screen .ls-bar b { animation: none; }
 }
+
+
+/* 9: richer loading screen (index.html). */
+#loading-screen {
+  background: radial-gradient(circle at 50% 20%, #1e293b 0%, #0f172a 45%, #020617 100%);
+  overflow: hidden;
+}
+#loading-screen .ls-sky {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(2px 2px at 10% 20%, #fde68a 50%, transparent 51%),
+    radial-gradient(2px 2px at 30% 12%, #93c5fd 50%, transparent 51%),
+    radial-gradient(2px 2px at 70% 18%, #f9a8d4 50%, transparent 51%),
+    radial-gradient(2px 2px at 88% 30%, #fde68a 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 50% 8%, #e2e8f0 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 20% 40%, #e2e8f0 50%, transparent 51%);
+  background-repeat: repeat;
+  background-size: 240px 180px;
+  opacity: 0.55;
+  animation: ls-stars 6s steps(6, end) infinite;
+  pointer-events: none;
+}
+@keyframes ls-stars { 0% { background-position: 0 0; } 100% { background-position: 60px 30px; } }
+#loading-screen .ls-badge {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 22px 22px;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+#loading-screen .ls-pixel {
+  width: 22px;
+  height: 22px;
+  display: block;
+  animation: ls-bounce 0.9s steps(3, end) infinite;
+}
+#loading-screen .ls-pixel-1 { background: #facc15; box-shadow: inset -4px -4px 0 #a16207; }
+#loading-screen .ls-pixel-2 { background: #38bdf8; box-shadow: inset -4px -4px 0 #0369a1; animation-delay: 0.15s; }
+#loading-screen .ls-pixel-3 { background: #34d399; box-shadow: inset -4px -4px 0 #047857; animation-delay: 0.3s; }
+#loading-screen .ls-pixel-4 { background: #f472b6; box-shadow: inset -4px -4px 0 #9d174d; animation-delay: 0.45s; }
+#loading-screen .ls-title {
+  position: relative;
+  z-index: 1;
+  text-shadow: 3px 3px 0 #f97316, 6px 6px 0 rgba(0, 0, 0, 0.5);
+  letter-spacing: 1px;
+}
+#loading-screen .ls-tag {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #94a3b8;
+}
+#loading-screen .ls-bar {
+  position: relative;
+  z-index: 1;
+  width: min(340px, 86vw);
+  height: 22px;
+  border: 3px solid #facc15;
+  background: #0b1220;
+  box-shadow: 0 0 0 3px #020617, 0 0 18px rgba(250, 204, 21, 0.35);
+  overflow: hidden;
+}
+#loading-screen .ls-bar b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: repeating-linear-gradient(90deg, #f59e0b 0 10px, #fbbf24 10px 20px);
+  transition: width 0.15s steps(4, end);
+  animation: none;
+}
+#loading-screen .ls-pct {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 1px 1px 0 #020617;
+  z-index: 1;
+}
+#loading-screen .ls-steps {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  text-align: left;
+  color: #64748b;
+}
+#loading-screen .ls-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.2s;
+}
+#loading-screen .ls-dot {
+  width: 8px;
+  height: 8px;
+  background: #334155;
+  display: inline-block;
+}
+#loading-screen .ls-step.done { color: #34d399; }
+#loading-screen .ls-step.done .ls-dot { background: #34d399; }
+#loading-screen .ls-step.now { color: #fde68a; font-weight: bold; }
+#loading-screen .ls-step.now .ls-dot { background: #facc15; animation: ls-blink 0.5s steps(2, end) infinite; }
+@keyframes ls-blink { 50% { opacity: 0.2; } }
+#loading-screen .ls-world {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #7dd3fc;
+}
+#loading-screen .ls-tip {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  max-width: 300px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+#loading-screen .ls-sub { position: relative; z-index: 1; }
+#loading-screen .ls-hint { position: relative; z-index: 1; }
+#loading-screen.ls-error .ls-step,
+#loading-screen.ls-error .ls-tip,
+#loading-screen.ls-error .ls-world,
+#loading-screen.ls-error .ls-sky { display: none; }
+#loading-screen.ls-error .ls-retry { display: inline-block; }
+@media (prefers-reduced-motion: reduce) {
+  #loading-screen .ls-sky,
+  #loading-screen .ls-pixel,
+  #loading-screen .ls-step.now .ls-dot { animation: none; }
+}
+
+/* Weekly world event banner on the menu. */
+.weekly-event-banner { box-shadow: 0 0 12px rgba(250, 204, 21, 0.15); }

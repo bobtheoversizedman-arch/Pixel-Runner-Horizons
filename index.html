@@ -2,22 +2,32 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
     <meta name="theme-color" content="#020617" />
-    <title>Pixel Runner Horizons — 48 Worlds + 6 Minigames · Pixel Edition</title>
-    <meta name="description" content="Pure pixel endless runner across 48 handcrafted worlds and 6 minigames with dynamic weather, Web Audio synth, and full runner customization." />
+    <title>Pixel Runner Horizons — 48 Worlds + 7 Minigames · Pixel Edition</title>
+    <meta name="description" content="Pure pixel endless runner across 48 handcrafted worlds and 7 minigames with dynamic weather, Web Audio synth, and full runner customization." />
     <link rel="stylesheet" href="./styles.css" />
     <script defer src="./game.js"></script>
   </head>
   <body class="bg-slate-950 text-slate-100 select-none overflow-hidden" data-state="loading">
     <div id="root">
       <!-- 9: loading screen. It shows before the game script runs. The app replaces it when ready. -->
-      <div id="loading-screen" role="status" aria-live="polite">
-        <div class="ls-pixels" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div id="loading-screen" role="status" aria-live="polite" aria-busy="true">
+        <div class="ls-sky" aria-hidden="true"></div>
+        <div class="ls-badge" aria-hidden="true"><span class="ls-pixel ls-pixel-1"></span><span class="ls-pixel ls-pixel-2"></span><span class="ls-pixel ls-pixel-3"></span><span class="ls-pixel ls-pixel-4"></span></div>
         <h1 class="ls-title">PIXEL RUNNER HORIZONS</h1>
-        <p class="ls-sub" id="ls-text">LOADING 48 WORLDS + 6 MINIGAMES…</p>
-        <div class="ls-bar" aria-hidden="true"><b></b></div>
-        <p class="ls-hint">First load can take a few seconds.</p>
+        <p class="ls-tag">48 WORLDS · 7 MINIGAMES · MAGIC PETS · WEEKLY EVENT</p>
+        <div class="ls-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ls-progress"><b id="ls-fill"></b><span class="ls-pct" id="ls-pct">0%</span></div>
+        <ul class="ls-steps" aria-hidden="true">
+          <li class="ls-step" data-step="0"><span class="ls-dot"></span>Download game files</li>
+          <li class="ls-step" data-step="1"><span class="ls-dot"></span>Build 48 worlds + 7 minigames</li>
+          <li class="ls-step" data-step="2"><span class="ls-dot"></span>Load pets, event &amp; sounds</li>
+          <li class="ls-step" data-step="3"><span class="ls-dot"></span>Ready to run!</li>
+        </ul>
+        <p class="ls-sub" id="ls-text">LOADING THE ENGINE…</p>
+        <p class="ls-world" id="ls-world" aria-hidden="true">ENTERING THE DESERT…</p>
+        <p class="ls-tip" id="ls-tip">Did you know? Dash into the Mega Boss core in Boss Run to win big coins!</p>
+        <p class="ls-hint" id="ls-hint">First load can take a few seconds. The screen stays at least 2 seconds.</p>
         <button type="button" class="ls-retry" id="ls-retry">Reload the game</button>
         <span class="ls-sr" id="ls-live" aria-live="polite"></span>
       </div>
@@ -26,24 +36,71 @@
     <script>
       (function () {
         var started = Date.now();
+        var MIN_LOAD_MS = 2000;
         var screen = document.getElementById("loading-screen");
         var text = document.getElementById("ls-text");
         var live = document.getElementById("ls-live");
         var retry = document.getElementById("ls-retry");
+        var fill = document.getElementById("ls-fill");
+        var pct = document.getElementById("ls-pct");
+        var bar = document.getElementById("ls-progress");
+        var worldEl = document.getElementById("ls-world");
+        var tipEl = document.getElementById("ls-tip");
+        var steps = Array.prototype.slice.call(document.querySelectorAll(".ls-step"));
+        var stage = 0;
+        var progress = 0;
+        var gameReady = false;
+        var done = false;
         if (retry) retry.addEventListener("click", function () { window.location.reload(); });
-        // Slow progress messages while the big script downloads.
-        var steps = ["LOADING THE ENGINE…", "BUILDING 48 WORLDS + 6 MINIGAMES…", "ALMOST THERE…"];
-        var step = 0;
+        var worlds = ["THE DESERT", "NEON CITY", "THE FROST PEAKS", "CYBER GRID", "THE JUNGLE", "THE VOLCANO", "THE OCEAN", "DEEP SPACE", "THE FARM", "SAKURA GARDENS", "CANDY WORLD", "CLOUD KINGDOM", "THE MINES", "THE WAR ZONE"];
+        var tips = [
+          "Did you know? Dash into the Mega Boss core in Boss Run to win big coins!",
+          "Did you know? Each Magic Pet has its own power. Only one pet helps at a time.",
+          "Did you know? The Weekly World Event gives a bonus in one world every week.",
+          "Did you know? You can change the master, music and sound volume in Settings.",
+          "Did you know? Double-tap the screen to zoom in or out.",
+          "Did you know? Pets are switched on in the Pets shop tab with coins.",
+          "Did you know? In multiplayer, the red error box shows a LOG line to copy."
+        ];
+        var wIdx = 0, tIdx = 0;
+        function setStep(n) {
+          stage = n;
+          steps.forEach(function (el) { el.classList.toggle("done", Number(el.dataset.step) < n); el.classList.toggle("now", Number(el.dataset.step) === n); });
+        }
+        function setProgress(p) {
+          progress = Math.max(progress, Math.min(100, Math.round(p)));
+          if (fill) fill.style.width = progress + "%";
+          if (pct) pct.textContent = progress + "%";
+          if (bar) bar.setAttribute("aria-valuenow", String(progress));
+        }
+        function stepMessage() {
+          var msgs = ["DOWNLOADING GAME FILES…", "BUILDING 48 WORLDS + 7 MINIGAMES…", "LOADING PETS, EVENT & SOUNDS…"];
+          if (text && stage < msgs.length) text.textContent = msgs[stage];
+        }
+        setStep(0);
         var ticker = window.setInterval(function () {
-          if (!screen || !document.body.contains(screen) || !text) { window.clearInterval(ticker); return; }
-          step = Math.min(step + 1, steps.length - 1);
-          text.textContent = steps[step];
-        }, 4000);
+          if (!screen || !document.body.contains(screen)) { window.clearInterval(ticker); return; }
+          if (gameReady) return;
+          // Slowly move the fake progress forward; it never completes before the game is ready.
+          var elapsed = (Date.now() - started) / 1000;
+          var cap = elapsed > 6 ? 90 : elapsed > 2 ? 82 : 70;
+          if (progress < cap) setProgress(progress + (progress < 40 ? 5 : progress < 70 ? 2 : 1));
+          var nextStage = progress < 38 ? 0 : progress < 78 ? 1 : 2;
+          if (nextStage !== stage && !gameReady) { setStep(nextStage); stepMessage(); }
+        }, 120);
+        var worldTicker = window.setInterval(function () {
+          if (!screen || !document.body.contains(screen)) { window.clearInterval(worldTicker); return; }
+          if (worldEl) worldEl.textContent = "ENTERING " + worlds[wIdx % worlds.length] + "…";
+          if (tipEl) tipEl.textContent = tips[tIdx % tips.length];
+          wIdx++; tIdx++;
+        }, 1600);
         function showError() {
           if (!screen || !document.body.contains(screen)) return;
           window.clearInterval(ticker);
+          window.clearInterval(worldTicker);
           screen.classList.add("ls-error");
           screen.setAttribute("role", "alert");
+          screen.removeAttribute("aria-busy");
           text.textContent = "Could not load the game (" + Math.round((Date.now() - started) / 1000) + "s). Check your connection and try again.";
           document.title = "Pixel Runner Horizons — could not load";
           if (live) live.textContent = text.textContent;
@@ -54,16 +111,34 @@
           text.textContent = "Could not load the game. Check your connection and try again.";
           showError();
         }
+        function finish() {
+          if (done) return;
+          done = true;
+          window.clearInterval(ticker);
+          window.clearInterval(worldTicker);
+          setStep(3);
+          setProgress(100);
+          if (text) text.textContent = "READY! LET'S RUN…";
+          if (screen && screen.parentNode) screen.parentNode.removeChild(screen);
+          document.body.dataset.state = "ready";
+        }
         window.addEventListener("error", function (e) {
           if (e && e.target && e.target.tagName === "SCRIPT") fail();
         }, true);
+        // The game says it is ready. Keep the loading screen for at least MIN_LOAD_MS (2 seconds).
         window.addEventListener("prh:ready", function () {
-          window.clearInterval(ticker);
-          if (screen && screen.parentNode) screen.parentNode.removeChild(screen);
-          document.body.dataset.state = "ready";
+          gameReady = true;
+          if (live && text) live.textContent = "Game ready.";
+          var left = MIN_LOAD_MS - (Date.now() - started);
+          if (left > 0) {
+            if (text) text.textContent = "FINISHING LOAD…";
+            window.setTimeout(finish, left);
+          } else {
+            finish();
+          }
         });
         // If the game is still not ready after 15 seconds, show the error and a reload button.
-        window.setTimeout(function () { if (document.body.dataset.state !== "ready") showError(); }, 15000);
+        window.setTimeout(function () { if (document.body.dataset.state !== "ready" && !done) showError(); }, 15000);
         // If the script file cannot be fetched, browsers fire an error on the script tag.
         var gameScript = document.querySelector('script[src="./game.js"]');
         if (gameScript) gameScript.addEventListener("error", fail);
