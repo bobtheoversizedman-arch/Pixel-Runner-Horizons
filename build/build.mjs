@@ -178,6 +178,10 @@ const mustContain = [
   ["10 boss run", "bossRun"],
   ["10 weekly event", "weekly-event-banner"],
   ["10 volume control", "pixel_runner_volume_v1"],
+  ["11 pixel emoji runtime", "prh-px-emoji"],
+  ["11 pet 50x50 face", "prh-px-emoji-face"],
+  ["11 pet rank badge", "pet-rank-"],
+  ["11 pet description", "petNovaLong"],
 ];
 // index.html holds the loading screen script and must keep the 2 second minimum and zoom support.
 const outHtml = read("index.html");
