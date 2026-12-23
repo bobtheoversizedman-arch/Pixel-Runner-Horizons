@@ -3,6 +3,7 @@
 // If a legacy anchor changes, the build stops and names the patch.
 
 import { BOSS_V2_PATCHES } from "./boss_patches.mjs";
+import { BOSS_VICTORY_PATCHES } from "./boss_victory_patches.mjs";
 
 export const WORLDS_LABEL_EXPR =
   'BIOME_OPTIONS.length + " WORLDS + " + MINI_GAMES_CATALOG.length + " MINIGAME" + (MINI_GAMES_CATALOG.length === 1 ? "" : "S")';
@@ -603,4 +604,5 @@ export const ALL_PATCHES = [
   ...FEATURE_PATCHES,
   ...PET_EMOJI_PATCHES,
   ...BOSS_V2_PATCHES,
+  ...BOSS_VICTORY_PATCHES,
 ];
