@@ -2,6 +2,8 @@
 // The legacy file is untouched. Each patch is a small, exact text replacement.
 // If a legacy anchor changes, the build stops and names the patch.
 
+import { BOSS_V2_PATCHES } from "./boss_patches.mjs";
+
 export const WORLDS_LABEL_EXPR =
   'BIOME_OPTIONS.length + " WORLDS + " + MINI_GAMES_CATALOG.length + " MINIGAME" + (MINI_GAMES_CATALOG.length === 1 ? "" : "S")';
 
@@ -600,4 +602,5 @@ export const ALL_PATCHES = [
   LOADING_PATCH,
   ...FEATURE_PATCHES,
   ...PET_EMOJI_PATCHES,
+  ...BOSS_V2_PATCHES,
 ];
