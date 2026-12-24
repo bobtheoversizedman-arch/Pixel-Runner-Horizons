@@ -351,3 +351,55 @@ html, body, #root {
 }
 /* Pet rank badge in the pets panel. */
 #pets-panel [id^="pet-rank-"] { white-space: nowrap; letter-spacing: 1px; }
+
+/* Boss Run victory: fireworks behind the victory card (see #boss-victory-fireworks). */
+#boss-victory-fireworks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+#boss-victory-fireworks .fw-burst {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+#boss-victory-fireworks .fw-burst span {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  background: var(--fw-c, #fde047);
+  box-shadow: 0 0 8px var(--fw-c, #fde047);
+  opacity: 0;
+  animation: prh-fw-ray 1.4s steps(14, end) infinite;
+  animation-delay: var(--fw-d, 0s);
+}
+#boss-victory-fireworks .fw-burst::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle, #ffffff 0%, var(--fw-c, #fde047) 45%, transparent 72%);
+  opacity: 0;
+  animation: prh-fw-flash 1.4s steps(14, end) infinite;
+  animation-delay: var(--fw-d, 0s);
+}
+@keyframes prh-fw-ray {
+  0% { opacity: 0; transform: rotate(var(--fw-a, 0deg)) translateY(0) scale(0.5); }
+  10% { opacity: 1; }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--fw-a, 0deg)) translateY(var(--fw-r, -60px)) scale(1); }
+}
+@keyframes prh-fw-flash {
+  0%, 6% { opacity: 0; transform: scale(0.2); }
+  14% { opacity: 1; transform: scale(1); }
+  32%, 100% { opacity: 0; transform: scale(0.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boss-victory-fireworks { display: none; }
+}
