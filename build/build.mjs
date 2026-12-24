@@ -192,9 +192,15 @@ const mustContainHtml = [
   ["9 loading screen 2 s minimum", "MIN_LOAD_MS"],
   ["9 loading screen ready event", "prh:ready"],
   ["4 zoom allowed in viewport", "user-scalable=yes"],
+  ["favicon ico link", "favicon.ico"],
+  ["favicon svg link", "favicon.svg"],
 ];
 const missingHtml = mustContainHtml.filter(([, k]) => !outHtml.includes(k)).map(([n]) => n);
 if (missingHtml.length > 0) throw new Error("index.html is missing patched changes: " + missingHtml.join(", "));
+// The icons stop the browser's automatic /favicon.ico 404, so the files must exist.
+for (const iconFile of ["favicon.ico", "favicon.svg"]) {
+  if (!fs.existsSync(path.join(root, iconFile))) throw new Error(iconFile + " is missing. Run node build/.px/make_favicon.mjs.");
+}
 const missing = mustContain.filter(([, k]) => !outCode.includes(k)).map(([n]) => n);
 if (missing.length > 0) throw new Error("game.js is missing patched changes: " + missing.join(", "));
 
