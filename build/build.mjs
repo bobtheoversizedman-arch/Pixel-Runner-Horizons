@@ -176,6 +176,8 @@ const mustContain = [
   ["1 world count", "MINIGAME\""],
   ["10 magic pets", "pixel_runner_pets_v1"],
   ["10 boss run", "bossRun"],
+  ["10 boss run normal obstacles", "activeMiniGame!==\"bossRun\"&&("],
+  ["10 boss duck blocks bomb", "jumpY<34&&!this.isDucking&&this.invulnTimer<=0"],
   ["10 weekly goals", "weekly-goals-panel"],
   ["10 weekly goal badges", "weekly-goal-badges"],
   ["10 weekly goal badges data", "pixel_runner_weekly_goals_v1"],
