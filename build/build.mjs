@@ -186,6 +186,14 @@ const mustContain = [
   ["11 pet 50x50 face", "prh-px-emoji-face"],
   ["11 pet rank badge", "pet-rank-"],
   ["11 pet description", "petNovaLong"],
+  ["12 tutorial runtime", "prh-tutorial-overlay"],
+  ["12 tutorial seen key", "pixel_runner_tutorial_seen_v1"],
+  ["12 tutorial overlay css class", "prh-tut-card"],
+  ["12 tutorial reset hook", "reset-progress"],
+  ["12 tutorial first visit", "first-visit"],
+  ["12 tutorial menu button", "btn-open-tutorial"],
+  ["12 tutorial pixel art", "hero_run1"],
+  ["12 tutorial audio hook name", "__prhTutorial"],
 ];
 // index.html holds the loading screen script and must keep the 2 second minimum and zoom support.
 const outHtml = read("index.html");

@@ -1,0 +1,186 @@
+# How to Play Tutorial — Play-Test Report and Improvements
+
+Date: 2026-12-25
+Game: Pixel Runner Horizons (`https://bobtheoversizedman-arch.github.io/Pixel-Runner-Horizons/`)
+
+This report covers the new pixel-art **How to Play** tutorial, the 5 independent
+sub-agent play tests that used **only** the tutorial as their guide, and the fixes
+made from their feedback.
+
+---
+
+## 1. What was added
+
+A standalone "How to Play" overlay (`#prh-tutorial-overlay`) with its own pixel-art
+scenes. It does not use React state or the game loop, so it is safe during reset.
+
+- **When it opens**
+  - **First visit:** opens by itself after the loading screen, when the main menu is
+    ready (seen flag `pixel_runner_tutorial_seen_v1` is missing). Badge: "FIRST TIME HERE!".
+  - **Reset progress:** `resetAllProgress()` removes the seen flag, closes the Settings
+    dialog, and opens the tutorial again. Badge: "FRESH START!".
+  - **Any time:** new "? HOW TO PLAY" button in the menu utility bar (top of the menu).
+    Badge: "QUICK GUIDE". It also opens from the last page button "START RUNNING!".
+  - Closing (Skip, Esc, or the last page button) sets the seen flag, so a normal reload
+    does not show it again.
+- **8 pages:** welcome, moves, hazards, meters, shop, rewards, boss run, recap.
+  Every page has an animated 160x112 logical-pixel canvas scene, a heading, an intro,
+  a bullet list with 16x16 pixel icons and keycaps, and a tip box.
+- **Controls:** Back / Next buttons, 8 clickable page dots, keyboard arrows, Enter,
+  Space, Tab focus trap, Esc to close. ARIA dialog, live region, focus restore.
+- **Languages:** English, Chinese, Spanish, French, Arabic (RTL layout).
+- **Mobile:** single-column layout, larger text and 44 px buttons, plus a
+  "SCROLL FOR MORE" cue when the page continues below the fold.
+
+Source files: `build/.px/tutorial_text.mjs`, `build/.px/tutorial_art.mjs`,
+`build/.px/tutorial_runtime.js`, `build/.px/make_v5.mjs` (generates
+`build/v5_patches.mjs`); tutorial CSS is appended to `src/addon.css`.
+
+---
+
+## 2. Test method
+
+- Local build served at `http://localhost:3000/index.html` (208 patches, `game.js` 2.31 MB).
+- **5 sub-agents** ran in parallel, each with its own fresh headless Chromium
+  (Playwright) and empty storage. Each got one role and a different viewport.
+- **Rule for every agent:** do not read any game source, data or other agents' files.
+  The only guidance allowed was the tutorial shown on screen. Agents used visible
+  DOM text and screenshots to play.
+- Each agent had to read all 8 tutorial pages, then play for a long time
+  (target 12-15 minutes), make several runs, and report confusions, wrong/missing
+  tutorial facts, and concrete improvements.
+
+| Agent | Role | Viewport | Play volume | Best run |
+|---|---|---|---|---|
+| 1 | First-Timer | 1366x820 | 80 runs, ~12.6 min in-run | 404 m / 815 pts |
+| 2 | Mobile | 390x844, touch | 90 auto-runs in 780 s + ~7 min hands-on | 433 m |
+| 3 | Explorer (menus, shop, reset) | 1280x800 | 58 runs, 891 coins, 9 badges | 294 m / 581 pts |
+| 4 | Skilled Runner (controls, hazards) | 1366x820 | 25 logged runs + lab measurements | 435 m |
+| 5 | Skeptic Proofreader (fact-check) | 1024x768 | 77 session runs (690 s) + pilots | 452 m / 1,073 pts |
+
+No agent reported a console error or page error. All 5 read every page and finished
+with the "START RUNNING!" button.
+
+---
+
+## 3. What the sub-agents found
+
+### 3.1 Wrong facts in the tutorial (fixed)
+
+| # | Tutorial said (before) | Game reality (observed by agents and checked in code) | Fixed to |
+|---|---|---|---|
+| 1 | "15 worlds are open at the start. Unlock 33 more with coins." | **16** free worlds (cost 0), **32** coin worlds; STATS shows "WORLDS 16/48". Found by all 5 agents. | "16 worlds are open at the start. Unlock 32 more with coins." (pages 5 and 1) |
+| 2 | Minigames: "Unlock them with coins." | **Random World** and **Infinite Runner** are free/READY. The other 5 cost 1,500 / 5,500 / 10,000 / 15,000 / 20,000. "VR Backwards" is "Virtual Reality (Backwards)" in the UI. | Lists the 2 free modes and the price range 1,500-15,000; Boss Run stays 20,000. |
+| 3 | Upgrades: "more energy ... faster dash" | The Upgrades tab calls energy **MORE STAMINA** (+25) and the dash upgrade **DASH COOLDOWN** (-20% cooldown). "STAMINA SAVER" cuts jump and run cost. | Uses the real tab names; names Stamina Saver and More Hearts prices. |
+| 4 | "Each jump uses a little energy." / "It uses energy." (dash) | Jump costs **4** energy, dash **22**, running drains **3.8/s**, food gives **38-44**, at 0 stamina you lose 1 heart every **2.5 s**. Non-stop hopping empties the bar in ~10 s. | Numbers added on pages 2, 4 and 8; tips warn about non-stop hopping. |
+| 5 | Dash limited to "uses energy" (no recharge info) | Cooldown is 1.15 s at level 0 (0.28 s at max); in Boss Run dash costs **0** energy. | "costs 22 energy and needs about 1 second to recharge"; "dash is free here" on page 7. |
+| 6 | "MORE HEARTS AND COIN MULTIPLIER ARE GREAT FIRST BUYS." | Coin Multiplier costs **350**; More Hearts is 80, More Stamina 65, Stamina Saver 75. | Tip: "GREAT FIRST BUYS: STAMINA SAVER (75 COINS) AND MORE HEARTS (80 COINS). COIN MULTIPLIER COSTS 350 COINS." |
+| 7 | "FIRST GOAL: Run 500 meters and collect some coins." | New players died at 70-100 m most often; best scripted run was 435-452 m after many tries. The menu also starts on **Desert (T2)**, not on the easy #01 Park (T1). | "Run 150 meters and collect 10 coins" + tip to pick a T1 world like #01; page 8 tip explains the Desert default and where START RUN is. |
+| 8 | Ground hazards: "rocks, spikes, carts, wire"; air: "birds, drones, bombs". | Most deaths were **cacti** (49/78, 60/90), **pigeons/hawks**, Park benches/bins/hydrants, farm animals. Nothing warned "do not jump into a flyer". | Page 3 lists the real hazard examples and says "do not jump into them". Art hint changed from a yellow bird to a crouched hero. |
+| 9 | "Boss hit takes 2 hearts", "DUCK to block" bombs | Body hit takes 2 hearts; bombs can be jumped or ducked; core needs 6 hits; reward +5,000. | Clearer wording: "A boss body hit costs 2 hearts!", "LAND on its glowing core to remove 1 HP", "Bring 3 or more hearts". |
+| 10 | "LUCKY SPINNER: Pay 1,000 coins to spin. Win up to 20,000." | It has its own **SPINNER** tab; 6% of spins pay 0 and many pay less than 1,000. | Adds "(SPINNER TAB)" and "some spins pay less than 1,000, so you can lose coins". |
+| 11 | Pickups / food / air / pets wording | Water refills itself underwater; stay upright (not ducking) to pop bubbles; Ripple drops "water or a snack"; pets cost 2,500-20,000. | Page 4 and page 5 updated to match. |
+| 12 | Style tab: "Unlock new looks" | You buy a look, then press USE to wear it. | "Buy a new look, then press USE to wear it." |
+| 13 | Daily rewards not tied to a tab; recap lacked W key. | Daily rewards are claimed in the MISSIONS tab. | Tab names added; W key added to page 8. |
+
+### 3.2 Usability and UX issues found (fixed)
+
+- **Reset flow bug (agents 1, 3, 5):** after RESET PROGRESS the Settings dialog stayed
+  open behind the tutorial. After Skip, the user was back in Settings and "START RUN"
+  was blocked by the modal. **Fix:** the reset hook now clicks `#btn-close-settings`
+  before opening the tutorial. Verified: Settings is closed while the tutorial is open
+  and after Skip, and `#btn-start-run` is the top element at its centre.
+- **Mobile hidden content (agent 2):** pages 4 and 7 needed 74-107 px of scrolling
+  with no indicator, so boss damage and reward lines were unseen. **Fix:** a
+  "▼ SCROLL FOR MORE ▼" gradient cue appears whenever the body has more content below
+  and disappears at the bottom (all 5 languages, also on short desktop windows). Page 7
+  text was tightened.
+- **Mobile top bar wrapping:** the title wrapped to two lines and Skip dropped to its
+  own row after the 44 px tap-target change. **Fix:** on phones the brand line is
+  hidden, the title stays on one line, badge and Skip share the row; at ≤380 px the
+  small logo is hidden. Checked at 390 px and 360 px in all 5 languages: no horizontal
+  overflow (`scrollWidth == innerWidth`).
+- **Tap targets and text size (agent 2):** Skip and Back/Next are now 44 px high on
+  phones; dots have a 28 px hit area; phone body text is 12 px, tip 11 px, heading 18 px.
+- **Phone recap (agent 2):** page 8 was keyboard-only. Added a phone bullet (tap
+  JUMP/DUCK/DASH at the bottom; PAUSE/SETTINGS/MENU at the top right) and phone
+  instructions in the page 2 bullet (swipe up to jump, swipe down and hold to duck,
+  swipe right to dash - matches the swipe handler in the code).
+- **Swipe down:** the code ducks while the finger stays down after a downward swipe
+  and stands up on release; the tutorial now says "swipe down and hold to duck".
+- **Spinner risk, tab names, world hint:** see table above.
+- **Arabic counter:** "1 / 8" rendered as "8 / 1" in RTL. **Fix:** the counter is
+  LTR-isolated (`direction: ltr; unicode-bidi: isolate`).
+- **Bold lead-ins in French and Chinese:** the lead splitter only knew ASCII ": ".
+  It now also handles " : " (French) and the full-width "：" (Chinese), so the lead
+  phrases are bold in all 5 languages.
+
+### 3.3 Not changed (game-side findings, outside the tutorial)
+
+These were seen by agents but are not part of the tutorial and were left unchanged:
+
+- Badges tab header shows "x / 42" while its subtitle says "UNLOCK ALL 30 BADGES".
+- The first run starts under three "NEW BADGE!" toasts (WORLD TOURIST, GLOBETROTTER,
+  STYLE ICON) that cover the HUD for a few seconds; "FIRST STRIDE" pops before the run ends.
+- Unaffordable pet buttons give no feedback (Spinner shows "NEED 1,000 COINS").
+- Death screen has only "TO MENU" (no retry) and its ticker starts mid-word.
+- Pause overlay on phones says "PRESS P TO RESUME OR OPEN MENU".
+- The menu opens on Desert (T2) for new players; the tutorial now warns about this.
+
+---
+
+## 4. Verification after the changes
+
+Build and browser checks on the final build:
+
+- `node build/build.mjs` -> "game.js built: 2.31 MB, 208 patches applied, 87921 source lines";
+  `node --check game.js` passes. The generator checks 8 pages and icon names in all
+  5 languages, and the build asserts 8 new tutorial markers in `game.js`.
+- **First visit (1366x820):** overlay opens by itself, source `first`,
+  badge "FIRST TIME HERE!", focus on Next, 8 pages, last button "START RUNNING! ▶".
+  All 8 pages fit without scrolling; the new tip and text are shown.
+- **Closing and flags:** last-page button and Skip both set `pixel_runner_tutorial_seen_v1`;
+  reload does not show the tutorial again; the menu "? HOW TO PLAY" button reopens it
+  with badge "QUICK GUIDE".
+- **Navigation:** dots, ArrowRight/ArrowLeft, Escape close all work; focus stays trapped.
+- **Reset progress:** Settings -> RESET PROGRESS -> confirm opens the tutorial with
+  source `reset`, badge "FRESH START!", and **Settings is closed** (`settingsOpen: false`).
+  After Skip the tutorial is gone, Settings stays closed and START RUN is clickable.
+- **Languages:** zh, es, fr, ar all open, navigate to pages 4 and 8 and close with no
+  errors; Arabic is RTL with the counter "1 / 8"; bold leads appear in zh/fr/ar.
+- **Desktop:** no page in any language shows the scroll cue at 1366x820.
+- **Mobile 390x844:** no horizontal overflow; Skip = Next = 44 px high; the scroll cue
+  appears on pages 1, 2, 4, 7, 8 and hides when the page is scrolled to the bottom;
+  pages fit after scrolling and "START RUNNING!" closes the overlay.
+- **Mobile 390 and 360, all 5 languages:** top bar is one row, title is one line,
+  footer either one row (en/zh/ar at 390) or two tidy rows, zero page errors.
+- **Console/page errors:** none in any run.
+- Screenshots from these checks are in `out/` (untracked, not committed), for example
+  `out/v2-p1-desktop.png` ... `out/v2-p8-desktop.png`, `out/v2-ar-p1.png`,
+  `out/v2-reset-desktop.png`, `out/v3-m390-en.png`, `out/v3-m360-fr.png`.
+
+Not verified after the final text changes:
+
+- Full gameplay was not re-played after the text/CSS edits. The gameplay code is
+  unchanged except the reset hook that closes Settings, which was tested.
+- Boss Run gameplay, underwater/wasteland meter behaviour and the spinner odds were
+  checked against the game code and the game's own dossier/tab text, not by playing
+  them (Boss Run costs 20,000 coins; agents reached at most ~2,500).
+- Multiplayer, other themes, and the game-side items in section 3.3.
+
+---
+
+## 5. Files changed
+
+- `build/.px/tutorial_text.mjs` (new) - 5-language tutorial text, updated from feedback.
+- `build/.px/tutorial_art.mjs` (new) - custom pixel sprites and icon map.
+- `build/.px/tutorial_runtime.js` (new) - overlay, 8 canvas scenes, input, scroll cue.
+- `build/.px/make_v5.mjs` (new) - builds the 3 v5 patches from the 205-patch state.
+- `build/v5_patches.mjs` (new, generated) - runtime block, reset hook, menu button.
+- `build/patches.mjs`, `build/build.mjs` - include V5 patches and check markers.
+- `src/addon.css`, `styles.css` (generated) - tutorial styles.
+- `game.js` (generated) - rebuilt bundle.
+- `TUTORIAL_TEST.md` - this report.
+
+Play-test artifacts (scripts, logs, 500+ screenshots) are in `out/agents/`
+(`first/`, `mobile/`, `explorer/`, `runner/`, `skeptic/`), untracked and not committed.

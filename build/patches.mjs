@@ -7,6 +7,7 @@ import { BOSS_VICTORY_PATCHES } from "./boss_victory_patches.mjs";
 import { BOSS_FX_PATCHES } from "./boss_fx_patches.mjs";
 import { V3_PATCHES } from "./v3_patches.mjs";
 import { V4_PATCHES } from "./v4_patches.mjs";
+import { V5_PATCHES } from "./v5_patches.mjs";
 
 export const WORLDS_LABEL_EXPR =
   'BIOME_OPTIONS.length + " WORLDS + " + MINI_GAMES_CATALOG.length + " MINIGAME" + (MINI_GAMES_CATALOG.length === 1 ? "" : "S")';
@@ -611,4 +612,5 @@ export const ALL_PATCHES = [
   ...BOSS_FX_PATCHES,
   ...V3_PATCHES,
   ...V4_PATCHES,
+  ...V5_PATCHES,
 ];
