@@ -1216,3 +1216,12 @@ html, body, #root {
   main[data-device-mode="phone"] #death-page-card > div[class*="grid-cols-3"] > div > div:last-child { font-size: 10px !important; line-height: 1.15 !important; }
   main[data-device-mode="phone"] #btn-death-to-menu { min-height: 26px !important; padding: 3px 10px !important; font-size: 8.5px !important; line-height: 1.1 !important; margin-top: 0 !important; }
 }
+
+/* ===== 15: Phone touch buttons: the Dash button sits above the Duck button ===== */
+#mobile-touch-controls > div:first-child {
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+#mobile-touch-controls > div:first-child > #touch-btn-dash {
+  order: -1 !important;
+}

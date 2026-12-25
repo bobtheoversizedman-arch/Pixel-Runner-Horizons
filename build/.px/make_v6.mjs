@@ -217,6 +217,8 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       const cClaw = flash ? "#ffffff" : b.won ? "#cbd5e1" : "#fde68a";
       const cEye = flash ? "#ffffff" : b.won ? "#94a3b8" : mad ? "#fb923c" : "#fde047";
       const cPupil = flash ? "#ffffff" : "#1a0606";
+      const cSpot = flash ? "#fde68a" : b.won ? "#475569" : "#8f1414";
+      const cSpotHi = flash ? "#ffffff" : b.won ? "#64748b" : "#f77a7a";
       const R = (x, y, w, h, c) => {
         r.fillStyle = c;
         r.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -332,12 +334,39 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx + 56, Y - 112 + sway, 4, 32, cDark);
       R(bx + 84, Y - 106 + sway, 4, 26, cDark);
       R(bx + 108, Y - 101 + sway * 2, 4, 18, cDark);
+      // raised scale spots and small orange spikes running down the tail
+      R(bx + 63, Y - 104 + sway, 4, 3, cSpot);
+      R(bx + 64, Y - 105 + sway, 2, 1, cSpotHi);
+      R(bx + 91, Y - 99 + sway, 4, 3, cSpot);
+      R(bx + 92, Y - 100 + sway, 2, 1, cSpotHi);
+      R(bx + 113, Y - 95 + sway * 2, 4, 3, cSpot);
+      R(bx + 114, Y - 96 + sway * 2, 2, 1, cSpotHi);
+      R(bx + 131, Y - 92 + sway * 2, 3, 3, cSpot);
+      R(bx + 132, Y - 93 + sway * 2, 2, 1, cSpotHi);
+      for (let k = 0; k < 5; k += 2) {
+        const w = Math.max(2, 8 - k);
+        R(bx + 84 - Math.round(w / 2), Y - 108 + sway - k, w, 2, k >= 4 ? cHot : cSpike);
+      }
+      for (let k = 0; k < 5; k += 2) {
+        const w = Math.max(2, 7 - k);
+        R(bx + 104 - Math.round(w / 2), Y - 103 + sway * 2 - k, w, 2, k >= 2 ? cHot : cSpike);
+      }
+      for (let k = 0; k < 4; k += 2) {
+        const w = Math.max(2, 6 - k);
+        R(bx + 122 - Math.round(w / 2), Y - 99 + sway * 2 - k, w, 2, k >= 2 ? cHot : cSpike);
+      }
+      R(bx + 137, Y - 98 + sway * 3, 5, 2, cSpike);
+      R(bx + 139, Y - 100 + sway * 3, 3, 2, cHot);
       // far leg (darker, behind the body)
       SBOX(bx + 38, Y - 84, 28, 42, cDark, cDeep, "#520b0b", "#3b0707");
       SBOX(bx + 44 - stride, Y - 48, 17, 36, cDark, cDeep, "#520b0b", "#3b0707");
       SBOX(bx + 28 - stride, gy - 13, 44, 13, cDark, cDeep, "#520b0b", "#3b0707");
       R(bx + 18 - stride, gy - 10, 11, 4, cClaw);
       R(bx + 16 - stride, gy - 5, 11, 3, cClaw);
+      // toe lines and an ankle band on the far foot
+      R(bx + 44 - stride, gy - 8, 3, 5, "#520b0b");
+      R(bx + 55 - stride, gy - 8, 3, 5, "#520b0b");
+      R(bx + 44 - stride, Y - 22, 17, 4, "#520b0b");
       // torso: barrel body, shoulder hump, hip
       SBOX(bx - 40, Y - 142, 96, 92, cHi, cMain, cDark, cDeep);
       SBOX(bx - 30, Y - 152, 70, 22, cHot, cBright, cMain, cDark);
@@ -351,6 +380,19 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx + 28, Y - 146, 6, 26, cDark);
       R(bx + 32, Y - 120, 5, 10, cDark);
       R(bx + 46, Y - 116, 5, 24, cDeep);
+      // raised scale spots on the back and flank
+      const scales = [[-24, -136], [-6, -138], [14, -136], [34, -134], [46, -128], [-26, -128], [-5, -124], [18, -126], [40, -122], [52, -90], [42, -82], [50, -74], [-26, -118], [-10, -116]];
+      for (let i = 0; i < scales.length; i++) {
+        R(bx + scales[i][0], Y + scales[i][1], 4, 2, cSpot);
+        R(bx + scales[i][0] + 1, Y + scales[i][1] - 1, 2, 1, cSpotHi);
+      }
+      // old claw scars: three pale slashes across the flank
+      for (let k = 0; k < 3; k++) {
+        for (let j = 0; j < 5; j++) {
+          R(bx + 28 + k * 10 - j, Y - 104 + j * 3, 4, 3, cBellySh);
+          R(bx + 29 + k * 10 - j, Y - 104 + j * 3, 2, 1, cHot);
+        }
+      }
       // pale segmented belly plates on the chest and belly
       for (let i = 0; i < 16; i++) {
         const oy = i * 4;
@@ -358,6 +400,17 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         R(bx - 14 - half, Y - 112 + oy, half * 2, 4, cBelly);
         if (i % 3 === 2) R(bx - 14 - half + 2, Y - 113 + oy, half * 2 - 4, 1, cBellySh);
         R(bx - 14 + half - 4, Y - 112 + oy, 4, 4, cBellySh);
+        R(bx - 15, Y - 112 + oy, 2, 4, cBellySh);
+      }
+      // small back spikes between the big dorsal spikes
+      const smallSpikes = [[-34, 6], [-19, 8], [-3, 8], [15, 7], [33, 7], [50, 6]];
+      for (let i = 0; i < smallSpikes.length; i++) {
+        const sx = bx + smallSpikes[i][0];
+        const sh = smallSpikes[i][1];
+        for (let k = 0; k < sh; k += 2) {
+          const w = Math.max(2, 6 - k);
+          R(sx - Math.round(w / 2), Y - 151 - k, w, 2, k >= sh - 2 ? cHot : cSpike);
+        }
       }
       // orange dorsal spikes along the back
       const spikes = [[-28, 10], [-12, 14], [6, 14], [24, 12], [42, 10]];
@@ -379,6 +432,13 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       SBOX(bx - 62, Y - 164, 44, 44, cHi, cMain, cDark, cDeep);
       R(bx - 44, Y - 162, 5, 16, cDark);
       R(bx - 34, Y - 160, 5, 22, cDark);
+      // neck folds and scale spots
+      R(bx - 56, Y - 144, 10, 3, cDark);
+      R(bx - 26, Y - 148, 6, 14, cDark);
+      R(bx - 58, Y - 156, 4, 3, cSpot);
+      R(bx - 57, Y - 157, 2, 1, cSpotHi);
+      R(bx - 30, Y - 134, 4, 3, cSpot);
+      R(bx - 29, Y - 135, 2, 1, cSpotHi);
       // ── head ────────────────────────────────────────────────────────────────
       const jaw = sp ? 15 : (Math.floor(t * 2.2) % 2 === 0 ? 4 : 2);
       // crest ridges on top of the skull
@@ -386,6 +446,10 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx - 78, Y - 188, 6, 5, cDark);
       R(bx - 68, Y - 190, 5, 7, cDark);
       R(bx - 58, Y - 188, 5, 5, cDark);
+      R(bx - 86, Y - 187, 3, 1, cHot);
+      R(bx - 76, Y - 189, 3, 1, cHot);
+      R(bx - 66, Y - 191, 3, 1, cHot);
+      R(bx - 56, Y - 189, 3, 1, cHot);
       // anger spark popping over the snout when the T-Rex is hurt or spitting
       if ((mad || sp) && !b.won) {
         const ax = bx - 116 + Math.round(Math.sin(t * 16));
@@ -398,22 +462,44 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       // skull
       SBOX(bx - 92, Y - 184, 50, 46, cHi, cMain, cDark, cDeep);
       R(bx - 92, Y - 184, 46, 3, cHot);
+      // ear hole and scale spots on the skull
+      R(bx - 53, Y - 176, 7, 9, cLine);
+      R(bx - 51, Y - 174, 3, 5, cDark);
+      R(bx - 62, Y - 162, 4, 2, cSpot);
+      R(bx - 47, Y - 157, 4, 2, cSpot);
+      R(bx - 61, Y - 163, 2, 1, cSpotHi);
+      R(bx - 46, Y - 158, 2, 1, cSpotHi);
       // snout (upper jaw)
       SBOX(bx - 118, Y - 167, 34, 26, cHi, cBright, cMain, cDeep);
       R(bx - 118, Y - 167, 26, 2, cHot);
+      // snout freckles and ridge
+      R(bx - 110, Y - 164, 10, 2, cHi);
+      R(bx - 106, Y - 160, 3, 2, cMain);
+      R(bx - 100, Y - 155, 3, 2, cMain);
+      R(bx - 108, Y - 151, 2, 2, cMain);
       // cheek shading
       R(bx - 52, Y - 150, 10, 12, cDark);
       // nostril
+      R(bx - 117, Y - 163, 3, 2, cHi);
       R(bx - 113, Y - 161, 6, 4, cLine);
       R(bx - 112, Y - 160, 2, 2, cDark);
       // mouth interior (dark, opens up when the jaw drops)
       R(bx - 114, Y - 143, 60, 8 + jaw, "#2b0505");
+      // tongue and dark red gums inside the mouth
+      R(bx - 110, Y - 141 + Math.round(jaw * 0.55), 42, 4 + Math.round(jaw * 0.25), cBellySh);
+      R(bx - 105, Y - 140 + Math.round(jaw * 0.55), 30, 2, cHot);
+      R(bx - 114, Y - 143, 60, 2, "#7f1d1d");
       // upper teeth
       for (let i = 0; i < 8; i++) {
         const tx = bx - 113 + i * 7;
         R(tx, Y - 143, 4, 6, cTooth);
         R(tx + 1, Y - 138, 2, 2, "#fecaca");
       }
+      // big front fang and a back fang
+      R(bx - 116, Y - 143, 5, 10, cTooth);
+      R(bx - 115, Y - 135, 2, 3, "#fecaca");
+      R(bx - 62, Y - 143, 5, 9, cTooth);
+      R(bx - 61, Y - 136, 2, 2, "#fecaca");
       // lower jaw (drops when the T-Rex spits)
       SBOX(bx - 112, Y - 134 + jaw, 62, 14, cBright, cMain, cDark, cDeep);
       R(bx - 110, Y - 134 + jaw, 56, 2, cHi);
@@ -422,6 +508,9 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         const tx = bx - 106 + i * 7;
         R(tx, Y - 140 + jaw, 4, 6, cTooth);
       }
+      // big lower back fang
+      R(bx - 68, Y - 146 + jaw, 5, 10, cTooth);
+      R(bx - 67, Y - 146 + jaw, 2, 2, "#fecaca");
       // fire glow in the throat while spitting
       if (sp) {
         R(bx - 112, Y - 140, 22, 10, "#fffbeb");
@@ -436,15 +525,30 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx - 102, Y - 173, 14, 6, cLine);
       R(bx - 94, Y - 178, 15, 5, cLine);
       R(bx - 84, Y - 183, 17, 5, cLine);
+      // lower eyelid, eye glint and a brow highlight
+      R(bx - 97, Y - 166, 16, 2, cDark);
+      R(bx - 84, Y - 171, 2, 2, "#ffffff");
+      R(bx - 98, Y - 181, 10, 2, cHi);
       // red glow under the eye when the boss is hurt
       if (mad && !b.won) R(bx - 78, Y - 162, 9, 2, cSpike);
+      // defeated: a clean X eye and a hanging tongue
+      if (b.won) {
+        R(bx - 99, Y - 179, 20, 16, cMain);
+        R(bx - 99, Y - 179, 20, 2, cLine);
+        const xEye = [[-97, -176], [-94, -173], [-91, -170], [-88, -167], [-85, -176], [-88, -173], [-91, -170], [-94, -167]];
+        for (let k = 0; k < xEye.length; k++) R(bx + xEye[k][0], Y + xEye[k][1], 4, 3, cLine);
+        R(bx - 108, Y - 134 + jaw, 8, 16, cBellySh);
+        R(bx - 105, Y - 119 + jaw, 6, 8, cBellySh);
+        R(bx - 103, Y - 117 + jaw, 3, 6, cHot);
+        R(bx - 106, Y - 132 + jaw, 4, 2, cHot);
+      }
       // steam puffs from the nostril (more when angry or spitting)
       const puffs = sp ? 4 : mad ? 3 : 2;
       for (let k = 0; k < puffs; k++) {
         const ph = (t * 0.6 + k * 0.37) % 1;
         const px2 = bx - 120 - Math.round(ph * 14) - k * 2;
         const py2 = Y - 166 - Math.round(ph * 16) + (k % 2) * 3;
-        R(px2, py2, 3 + Math.round(ph * 2), 3, "rgba(255, 224, 224, 0.7)");
+        R(px2, py2, 3 + Math.round(ph * 2), 3, b.won ? "rgba(203, 213, 225, 0.6)" : "rgba(255, 224, 224, 0.7)");
       }
       // fire breath jet from the open mouth while spitting
       if (sp) {
@@ -468,10 +572,52 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx - 12 + stride, gy - 11, 10, 4, cClaw);
       R(bx - 14 + stride, gy - 6, 12, 4, cClaw);
       R(bx - 8 + stride, gy - 2, 10, 2, cClaw);
+      // toe lines, ankle band and a knee scale on the near leg
+      R(bx + 12 + stride, gy - 9, 3, 6, cDark);
+      R(bx + 26 + stride, gy - 9, 3, 6, cDark);
+      R(bx + 16 + stride, Y - 22, 19, 4, cDark);
+      R(bx + 17 + stride, Y - 22, 17, 1, cMain);
+      R(bx + 22, Y - 66, 4, 3, cSpot);
+      R(bx + 23, Y - 67, 2, 1, cSpotHi);
+      // small dust puffs kicked up behind the near foot
+      if (!b.won) {
+        for (let k = 0; k < 3; k++) {
+          const ph = (t * 0.45 + k * 0.34) % 1;
+          const dx = 58 + Math.round(ph * 24) + k * 3;
+          const dy = gy - 3 - Math.round(ph * 8) - (k % 2) * 2;
+          R(bx + dx, dy, 4 - k, 2, "rgba(252, 211, 77, 0.5)");
+        }
+      }
+      // fiery damage cracks spread over the body as the boss loses HP
+      const crackC = flash ? "#ffffff" : b.won ? "#64748b" : "#ffd166";
+      const crackEdge = flash ? "#fde68a" : b.won ? "#334155" : "#7f1d1d";
+      const cracks = [
+        [8, -146, 0, [[0, 0, 4, 7], [-3, 6, 4, 7], [1, 12, 4, 6], [-2, 17, 3, 5]]],
+        [40, -114, 0, [[0, 0, 4, 6], [-3, 5, 4, 6], [0, 10, 4, 6], [-4, 15, 3, 5]]],
+        [62, -104, sway, [[0, 0, 4, 6], [3, 5, 4, 6], [0, 10, 4, 5]]],
+        [-52, -158, 0, [[0, 0, 4, 6], [-3, 5, 4, 6], [0, 10, 4, 6]]],
+        [20, -84, 0, [[0, 0, 4, 6], [4, 5, 4, 6], [1, 10, 4, 6], [4, 15, 3, 5]]]
+      ];
+      if (!b.won) {
+        for (let ci = 0; ci < cracks.length && ci < missing; ci++) {
+          const cr = cracks[ci];
+          for (let s = 0; s < cr[3].length; s++) {
+            const seg = cr[3][s];
+            R(bx + cr[0] + seg[0] - 1, Y + cr[1] + cr[2] + seg[1] - 1, seg[2] + 2, seg[3] + 2, crackEdge);
+            R(bx + cr[0] + seg[0], Y + cr[1] + cr[2] + seg[1], seg[2], seg[3], crackC);
+          }
+        }
+      }
       r.translate(-56, 0);
       // ── glowing weak core on the belly ──────────────────────────────────────
       r.save();
       r.globalAlpha = 1;
+      // metal socket rim around the core
+      r.strokeStyle = b.won ? "#64748b" : "#7f1d1d";
+      r.lineWidth = 5;
+      r.beginPath();
+      r.arc(bx, coreY, 20, 0, Math.PI * 2);
+      r.stroke();
       r.fillStyle = "#3b0707";
       r.beginPath();
       r.arc(bx, coreY, 17, 0, Math.PI * 2);

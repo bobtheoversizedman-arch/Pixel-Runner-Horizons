@@ -237,6 +237,7 @@ const mustContainCss = [
   ["14 phone landscape tabs wrap", "flex-wrap: wrap !important;\n    overflow: visible !important;"],
   ["14 phone landscape tutorial compact", "#prh-tutorial-overlay.prh-tut-overlay { padding: 4px !important; }"],
   ["14 phone landscape death screen compact", "#death-page-card { max-width: 560px !important;"],
+  ["15 touch dash above duck", "#mobile-touch-controls > div:first-child {\n  flex-direction: column !important;"],
 ];
 const missingCss = mustContainCss.filter(([, k]) => !stylesOut.includes(k)).map(([n]) => n);
 if (missingCss.length > 0) throw new Error("styles.css is missing the phone landscape styles: " + missingCss.join(", "));
