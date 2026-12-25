@@ -3,8 +3,15 @@
 // It changes:
 //   - Crack the Egg (and Dino Island): the chasing T-Rex speeds up as the game speed ramps up,
 //     and its run animation also gets faster with the game speed.
+//   - Dino Island chase: a bigger, detailed T-Rex that always stays on screen behind the runner
+//     (grounded, green -> red by crushed eggs), shown in the world cards too; the chase starts
+//     sooner, closer, re-triggers sooner, runs faster with the game speed, and dashing gives a
+//     bigger escape burst. The HUD speed % shows the real T-Rex speed.
 //   - Boss Run: the boss is a giant red angry T-Rex (pixel art at the game's own pixel size),
 //     and it spits fire bombs from its mouth instead of dropping black bombs.
+//   - Boss Run fire bomb: the T-Rex rears back, charges fire in its throat, then spits a fireball
+//     that arcs onto the runner (curved flame tail, landing reticle, impact blast).
+//   - Boss Run reward: the first boss kill pays 5000 coins, every kill after that pays 500.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +43,22 @@ function between(startNeedle, endNeedle, label) {
   if (SRC.split(text).length - 1 !== 1) throw new Error("anchor not unique: " + label);
   return text;
 }
+// Uppercase \uXXXX escape for every non-ASCII char (the base stores some strings in this form).
+const escU = (str) => Array.from(str).map((ch) => {
+  const cp = ch.codePointAt(0);
+  return cp > 127 ? "\\u" + cp.toString(16).toUpperCase().padStart(4, "0") : ch;
+}).join("");
+// Replace a part of one full source line (the indent must match exactly, e.g. 6 or 8 spaces).
+function patchLine(tag, indent, prefix, oldPart, newPart) {
+  const ind = " ".repeat(indent);
+  const hits = SRC.split("\n").filter((l) => l.startsWith(ind) && !l.startsWith(ind + " ") && l.slice(indent).startsWith(prefix) && l.includes(oldPart));
+  if (hits.length !== 1) throw new Error("line anchor != 1 for " + tag + " (" + hits.length + ") prefix: " + prefix);
+  const oldLine = hits[0];
+  const newLine = oldLine.replace(oldPart, newPart);
+  if (oldLine === newLine) throw new Error("no change in " + tag);
+  // The leading newline keeps a 6-space line from matching inside a deeper-indented copy.
+  add(tag, "\n" + oldLine, "\n" + newLine);
+}
 
 // ---- 1. Crack the Egg: the T-Rex speeds up as the game speeds up ------------------
 add(
@@ -44,7 +67,7 @@ add(
     const naturalPx = Math.max(140, ctx.basePlayerSpeedPx * naturalScale * 0.72);
     const runnerLead = (playerRatio - dinoRatio) * naturalPx;`,
 `    // The T-Rex speeds up as the game speeds up: its chase speed follows the speed ramp, plus the egg-rage bonus.
-    const speedRampBonus = Math.max(0, naturalScale - 1) * 0.12;
+    const speedRampBonus = Math.max(0, naturalScale - 1) * 0.24;
     const dinoRatio = getDinoChaseSpeedMult(next.crushedEggs) + speedRampBonus;
     const naturalPx = Math.max(140, ctx.basePlayerSpeedPx * naturalScale * 0.72);
     const runnerLead = (playerRatio - dinoRatio) * naturalPx;`
@@ -64,7 +87,13 @@ add(
       b.hitFlash = Math.max(0, b.hitFlash - dt);`,
 `      b.bob += dt * 3.2;
       b.hitFlash = Math.max(0, b.hitFlash - dt);
-      b.spitFlash = Math.max(0, (b.spitFlash || 0) - dt);`
+      b.spitFlash = Math.max(0, (b.spitFlash || 0) - dt);
+      if (b.bursts && b.bursts.length > 0) {
+        for (let bi = b.bursts.length - 1; bi >= 0; bi--) {
+          b.bursts[bi].t += dt;
+          if (b.bursts[bi].t >= b.bursts[bi].max) b.bursts.splice(bi, 1);
+        }
+      }`
 );
 
 // ---- 4. Boss Run: fire bombs come out of the T-Rex mouth --------------------------
@@ -76,18 +105,166 @@ add(
         b.bombTimer = BOSS_BOMB_EVERY / mult;
         b.bombs.push({ x: b.x - 10, y: gy - 150, vy: -210, vx: (rx - b.x) / 1.15, tx: rx });
         this.audio.bossBombThrow();
+      }
+      for (let i = b.bombs.length - 1; i >= 0; i--) {
+        const bm = b.bombs[i];
+        bm.vy += 520 * dt;
+        bm.x += bm.vx * dt;
+        bm.y += bm.vy * dt;
+        const floorY = gy - 20;
+        if (bm.y >= floorY) {
+          bm.y = floorY;
+          b.bombs.splice(i, 1);
+          this.audio.explosion();
+          this.floatingPopups.push({ x: bm.x, y: gy - 30, text: this.prhBossText().boom, life: 0.6, color: "#f97316" });
+          if (Math.abs(bm.x - rx) < 28 && this.jumpY < 34 && !this.isDucking && this.invulnTimer <= 0) {
+            this.prhBossHurt();
+            return;
+          }
+        } else if (bm.x < -30) {
+          b.bombs.splice(i, 1);
+        }
       }`,
-`      // fire bombs: the T-Rex spits a fireball from its mouth; it arcs toward the runner and lands on the ground (jump over it or duck).
-      b.bombTimer -= dt;
-      if (b.bombTimer <= 0) {
-        b.bombTimer = BOSS_BOMB_EVERY / mult;
-        // The mouth sits at the front of the T-Rex head (same offset as in prhDrawBoss).
-        const mouthX = b.x - 50;
-        const mouthY = gy - 140 + Math.sin(b.bob) * 6;
-        b.spitFlash = 0.34;
-        b.bombs.push({ x: mouthX, y: mouthY, vy: -210, vx: (rx - mouthX) / 1.15, tx: rx });
-        this.audio.bossBombThrow();
+`      // fire bombs: the T-Rex rears back, charges fire in its throat, then spits one fireball that arcs onto the runner (jump over it or duck).
+      if (b.spitWindup > 0) {
+        b.spitWindup -= dt;
+        if (b.spitWindup <= 0) {
+          b.spitWindup = 0;
+          // Launch from the front of the mouth (same place the flame jet is drawn).
+          const mouthX = b.x - 68;
+          const mouthY = gy + Math.sin(b.bob) * 6 - 141;
+          const flight = 0.82;
+          const grav = 1050;
+          const drop = (gy - 16) - mouthY;
+          b.spitFlash = 0.3;
+          b.bombs.push({ x: mouthX, y: mouthY, vx: (rx - mouthX) / flight, vy: (drop - 0.5 * grav * flight * flight) / flight, g: grav, t: 0, tx: rx });
+          this.audio.bossBombThrow();
+        }
+      } else {
+        b.bombTimer -= dt;
+        // Only spit on the way out, when the head is clear of the runner: the T-Rex rears back to charge.
+        if (b.bombTimer <= 0 && Math.sin(b.hoverPhase) < -0.05 && Math.cos(b.hoverPhase) > 0.2) {
+          b.bombTimer = BOSS_BOMB_EVERY / mult;
+          b.spitWindup = 0.28;
+        }
+      }
+      for (let i = b.bombs.length - 1; i >= 0; i--) {
+        const bm = b.bombs[i];
+        const grav = bm.g || 1050;
+        bm.vy += grav * dt;
+        bm.x += bm.vx * dt;
+        bm.y += bm.vy * dt;
+        bm.t = (bm.t || 0) + dt;
+        const floorY = gy - 16;
+        if (bm.y >= floorY) {
+          bm.y = floorY;
+          b.bombs.splice(i, 1);
+          this.audio.explosion();
+          b.bursts.push({ x: bm.x, y: floorY, t: 0, max: 0.5 });
+          this.floatingPopups.push({ x: bm.x, y: gy - 30, text: this.prhBossText().boom, life: 0.6, color: "#f97316" });
+          if (Math.abs(bm.x - rx) < 28 && this.jumpY < 34 && !this.isDucking && this.invulnTimer <= 0) {
+            this.prhBossHurt();
+            return;
+          }
+        } else if (bm.x < -30) {
+          b.bombs.splice(i, 1);
+        }
       }`
+);
+
+// ---- 4a. Boss Run: boss state holds the fire bursts and the spit windup ------------
+add(
+  "v6-boss-state-bursts",
+`hoverPhase: 0.4, hitCount: 0, dust: [] };`,
+`hoverPhase: 0.4, hitCount: 0, dust: [], bursts: [], spitWindup: 0 };`
+);
+
+// ---- 4a2. Boss Run: a core hit stops a spit that is still charging ------------------
+add(
+  "v6-boss-hit-cancel-windup",
+`      b.invuln = 0.85;
+      b.hitFlash = 0.35;
+      this.invulnTimer = Math.max(this.invulnTimer, 0.9);`,
+`      b.invuln = 0.85;
+      b.hitFlash = 0.35;
+      b.spitWindup = 0;
+      this.invulnTimer = Math.max(this.invulnTimer, 0.9);`
+);
+
+// ---- 4a3. Boss Run reward: first kill +5000 coins, every kill after +500 ------------
+add(
+  "v6-boss-kills-storage",
+`  var UNLOCKED_MINIGAMES_STORAGE_KEY = "pixel_runner_unlocked_minigames_v1";`,
+`  var BOSS_KILLS_STORAGE_KEY = "pixel_runner_boss_kills_v1";
+  // How many bosses the player has defeated in Boss Run: the first kill pays 5000 coins, every kill after that pays 500.
+  function loadBossKills() {
+    try {
+      const n = Math.floor(Number(safeStorageGet(BOSS_KILLS_STORAGE_KEY)) || 0);
+      return n > 0 ? n : 0;
+    } catch {
+      return 0;
+    }
+  }
+  function saveBossKills(n) {
+    try {
+      safeStorageSet(BOSS_KILLS_STORAGE_KEY, String(Math.max(0, Math.floor(n))));
+    } catch {
+    }
+  }
+  var UNLOCKED_MINIGAMES_STORAGE_KEY = "pixel_runner_unlocked_minigames_v1";`
+);
+add(
+  "v6-boss-reward-first-kill",
+`        b.won = true;
+        b.scurryTimer = 0;
+        b.bombs.length = 0;
+        b.waves.length = 0;
+        this.coins += 5000;
+        saveCoins(this.coins);
+        this.audio.bossDefeated();
+        this.audio.stopMusicImmediately();
+        this.floatingPopups.push({ x: rx + 60, y: gy - 150, text: this.prhBossText().defeated, life: 3.2, color: "#facc15" });
+        // Victory: end the run and show the victory screen (+5000 coins, play again or menu).`,
+`        b.won = true;
+        b.scurryTimer = 0;
+        b.bombs.length = 0;
+        b.waves.length = 0;
+        b.bursts.length = 0;
+        b.spitWindup = 0;
+        // First boss kill pays 5000 coins; every kill after that pays 500.
+        const bossKillsBefore = loadBossKills();
+        const bossReward = bossKillsBefore > 0 ? 500 : 5000;
+        saveBossKills(bossKillsBefore + 1);
+        this.coins += bossReward;
+        saveCoins(this.coins);
+        this.audio.bossDefeated();
+        this.audio.stopMusicImmediately();
+        this.floatingPopups.push({ x: rx + 60, y: gy - 150, text: this.prhBossText().defeated.replace("5000", String(bossReward)), life: 3.2, color: "#facc15" });
+        // Victory: end the run and show the victory screen (first kill +5000 coins, every kill after +500, play again or menu).`
+);
+add(
+  "v6-boss-reward-summary",
+`          coinsEarned: 5000
+        };`,
+`          coinsEarned: bossReward
+        };`
+);
+add(
+  "v6-boss-reward-summary-message",
+`          message: this.prhBossText().defeated,
+          tip: this.prhBossText().tip,`,
+`          message: this.prhBossText().defeated.replace("5000", String(bossReward)),
+          tip: this.prhBossText().tip,`
+);
+
+// ---- 4a4. Boss Run: draw the fireball impact blast in front of the runner -----------
+add(
+  "v6-boss-blast-overlay",
+`        this.renderer.drawDisc(ex, ey, Math.round(rad * 0.36), "#fef08a");
+      }`,
+`        this.renderer.drawDisc(ex, ey, Math.round(rad * 0.36), "#fef08a");
+      }
+      if (this.boss && this.boss.bursts && this.boss.bursts.length > 0) this.prhDrawBossBlast(this.bCtx);`
 );
 
 // ---- 4b. Boss Run: boss tips and death lines say "fire bombs" (5 languages) --------
@@ -180,6 +357,57 @@ add(
   pairs.forEach(([n, a, b]) => add("v6-boss-fire-bombs-" + n, a, b));
 }
 
+// ---- 4e. Boss Run reward texts: first kill +5000 coins, every kill after +500 coins ----
+{
+  // Card descriptions: the card definition (6 spaces) and the i18n copy (8 spaces).
+  const desc = [
+    ["en", "description: \"Run, dodge and fight the Mega Boss! Jump onto", "win +5000 coins!", "win +5000 coins the first time and +500 coins after that!"],
+    ["zh", "description: \"奔跑、闪避，迎战巨型首领！跳起并踩中", "即可获胜并赢得 +5000 金币！", "即可获胜：首次赢得 +5000 金币，之后每次 +500 金币！"],
+    ["es", "description: \"¡Corre, esquiva y lucha contra el Mega Jefe! ¡Salta sobre", "para ganar +5000 monedas!", "para ganar +5000 monedas la primera vez y +500 monedas después!"],
+    ["fr", "description: \"Cours, esquive et affronte le Méga Boss ! Saute 6 fois sur", "pour gagner +5000 pièces !", "pour gagner +5000 pièces la première fois, puis +500 pièces à chaque victoire !"],
+    ["ar", "description: \"اركض وراوغ وحارب الزعيم الضخم! اقفز على قلبه", "لتفوز بـ +5000 عملة!", "لتفوز بـ +5000 عملة في المرة الأولى و+500 عملة في كل مرة بعدها!"],
+  ];
+  for (const [lang, prefix, a, b] of desc) {
+    if (lang === "en") patchLine("v6-boss-reward-desc-card-" + lang, 6, prefix, a, b);
+    patchLine("v6-boss-reward-desc-i18n-" + lang, 8, prefix, a, b);
+  }
+  // Short boss descriptions (bossDesc).
+  const bdesc = [
+    ["en", "bossDesc: \"Run, dodge and fight the Mega Boss. Jump onto", "win +5000 coins!", "win +5000 coins the first time and +500 coins after that!"],
+    ["zh", "bossDesc: \"奔跑、闪避，迎战巨型首领。跳起并踩中", "即可获胜并赢得 +5000 金币！", "即可获胜：首次赢得 +5000 金币，之后每次 +500 金币！"],
+    ["es", "bossDesc: \"¡Corre, esquiva y lucha contra el Mega Jefe! ¡Salta sobre", "para ganar +5000 monedas!", "para ganar +5000 monedas la primera vez y +500 monedas después!"],
+    ["fr", "bossDesc: \"Cours, esquive et affronte le Méga Boss. Saute 6 fois sur", "pour gagner +5000 pièces !", "pour gagner +5000 pièces la première fois, puis +500 pièces à chaque victoire !"],
+    ["ar", "bossDesc: \"اركض وراوغ وحارب الزعيم الضخم. اقفز على قلبه", "لتفوز بـ +5000 عملة!", "لتفوز بـ +5000 عملة في المرة الأولى و+500 عملة في كل مرة بعدها!"],
+  ];
+  for (const [lang, prefix, a, b] of bdesc) patchLine("v6-boss-reward-bossDesc-" + lang, 6, prefix, a, b);
+  // Weather summaries (the base stores these with \uXXXX escapes).
+  const weather = [
+    ["en", "War-torn sky · Win bonus: +5000 coins, victory music and fireworks. No badges, no daily missions.",
+      "War-torn sky · Win bonus: +5000 coins the first win and +500 coins after, plus victory music and fireworks. No badges, no daily missions."],
+    ["zh", "战火天空 · 胜利奖励：+5000 金币、胜利音乐和烟花。没有徽章，没有每日任务。",
+      "战火天空 · 胜利奖励：首次 +5000 金币，之后 +500 金币，还有胜利音乐和烟花。没有徽章，没有每日任务。"],
+    ["es", "Cielo de guerra · Recompensa: +5000 monedas, música de victoria y fuegos artificiales. Sin insignias ni misiones diarias.",
+      "Cielo de guerra · Recompensa: +5000 monedas la primera vez y +500 después, música de victoria y fuegos artificiales. Sin insignias ni misiones diarias."],
+    ["fr", "Ciel de guerre · Bonus de victoire : +5000 pièces, musique de victoire et feux d’artifice. Sans badges ni missions quotidiennes.",
+      "Ciel de guerre · Bonus de victoire : +5000 pièces la première fois, +500 pièces ensuite, musique de victoire et feux d’artifice. Sans badges ni missions quotidiennes."],
+    ["ar", "سماء الحرب · مكافأة الفوز: +5000 عملة وموسيقى نصر وألعاب نارية. بلا شارات وبلا مهام يومية.",
+      "سماء الحرب · مكافأة الفوز: +5000 عملة في المرة الأولى و+500 عملة بعدها، وموسيقى نصر وألعاب نارية. بلا شارات وبلا مهام يومية."],
+  ];
+  for (const [lang, a, b] of weather) {
+    if (lang === "en") patchLine("v6-boss-reward-weather-card-" + lang, 6, "weatherSummary: \"", escU(a), escU(b));
+    patchLine("v6-boss-reward-weather-i18n-" + lang, 8, "weatherSummary: \"", escU(a), escU(b));
+  }
+  // Tutorial page 7 tip (one JSON line, plain substrings).
+  const tips = [
+    ["en", "WIN REWARD: +5,000 COINS.", "WIN REWARD: +5,000 COINS THE FIRST TIME, +500 COINS AFTER THAT."],
+    ["zh", "胜利奖励：+5,000 金币。", "胜利奖励：首次 +5,000 金币，之后每次 +500 金币。"],
+    ["es", "PREMIO: +5,000 MONEDAS.", "PREMIO: +5,000 MONEDAS LA PRIMERA VEZ, +500 DESPUÉS."],
+    ["fr", "RÉCOMPENSE : +5 000 PIÈCES.", "RÉCOMPENSE : +5 000 PIÈCES LA PREMIÈRE FOIS, +500 PIÈCES ENSUITE."],
+    ["ar", "جائزة الفوز: +5,000 عملة.", "جائزة الفوز: +5,000 عملة في المرة الأولى، و+500 عملة في كل مرة بعدها."],
+  ];
+  for (const [lang, a, b] of tips) add("v6-boss-reward-tip-" + lang, a, b);
+}
+
 // ---- 5. Boss Run: giant red angry T-Rex draws over the old boss --------------------
 const OLD_DRAW = between("    prhDrawBoss(ctx) {\n", "    renderScene(frameIndex) {\n", "prhDrawBoss");
 
@@ -200,6 +428,9 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       const pulse = 0.6 + Math.sin(t * 3) * 0.4;
       const inReach = open && !scurrying && Math.abs(bx - rx) <= BOSS_CORE_REACH;
       const sp = (b.spitFlash || 0) > 0;
+      const charge = (b.spitWindup || 0) > 0;
+      const maw = sp || charge;
+      const heat = charge ? Math.max(0, Math.min(1, 1 - (b.spitWindup || 0) / 0.28)) : 0;
       const Y = gy + Math.sin(t) * 6;
       const coreY = Y - 60;
       // Palette: a red, angry T-Rex. Hit flash turns it white-yellow; defeated turns it grey.
@@ -423,7 +654,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         }
       }
       // tiny arms at the chest (raised when spitting)
-      const lift = sp ? 6 : 0;
+      const lift = maw ? 6 : 0;
       SBOX(bx - 54, Y - 108 - lift, 22, 10, cHi, cMain, cDark, cDeep);
       SBOX(bx - 66, Y - 116 - lift, 14, 12, cHi, cBright, cMain, cDeep);
       R(bx - 72, Y - 114 - lift, 6, 3, cClaw);
@@ -440,7 +671,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx - 30, Y - 134, 4, 3, cSpot);
       R(bx - 29, Y - 135, 2, 1, cSpotHi);
       // ── head ────────────────────────────────────────────────────────────────
-      const jaw = sp ? 15 : (Math.floor(t * 2.2) % 2 === 0 ? 4 : 2);
+      const jaw = sp ? 16 : charge ? 6 + Math.round(heat * 8) : (Math.floor(t * 2.2) % 2 === 0 ? 4 : 2);
       // crest ridges on top of the skull
       R(bx - 88, Y - 186, 6, 4, cDark);
       R(bx - 78, Y - 188, 6, 5, cDark);
@@ -511,11 +742,43 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       // big lower back fang
       R(bx - 68, Y - 146 + jaw, 5, 10, cTooth);
       R(bx - 67, Y - 146 + jaw, 2, 2, "#fecaca");
-      // fire glow in the throat while spitting
+      // fire glow in the throat: grows while the boss charges, bursts out while spitting
       if (sp) {
-        R(bx - 112, Y - 140, 22, 10, "#fffbeb");
-        R(bx - 104, Y - 138, 14, 8, "#fde047");
-        R(bx - 96, Y - 136, 10, 6, "#f97316");
+        R(bx - 112, Y - 140, 24, 11, "#fffbeb");
+        R(bx - 104, Y - 138, 16, 9, "#fde047");
+        R(bx - 96, Y - 136, 12, 7, "#f97316");
+      } else if (charge) {
+        const th = 3 + Math.round(heat * 8) + Math.floor(t * 24) % 2;
+        r.save();
+        r.globalAlpha = 0.3 + heat * 0.4;
+        r.fillStyle = "#fb923c";
+        r.beginPath();
+        r.arc(bx - 100, Y - 136, th + 6, 0, Math.PI * 2);
+        r.fill();
+        r.globalAlpha = 1;
+        r.fillStyle = "#f97316";
+        r.beginPath();
+        r.arc(bx - 100, Y - 136, th + 1, 0, Math.PI * 2);
+        r.fill();
+        r.fillStyle = "#fde047";
+        r.beginPath();
+        r.arc(bx - 100, Y - 136, Math.max(1.5, th * 0.66), 0, Math.PI * 2);
+        r.fill();
+        r.fillStyle = "#fffbeb";
+        r.beginPath();
+        r.arc(bx - 101, Y - 137, Math.max(1, th * 0.3), 0, Math.PI * 2);
+        r.fill();
+        r.restore();
+        // sparks pulled into the mouth while the boss charges
+        for (let k = 0; k < 7; k++) {
+          const ph = (t * 1.9 + k / 7) % 1;
+          const ang = k * 0.9 + t * 4;
+          const rad = (1 - ph) * 34 + 6;
+          const sx = bx - 100 + Math.cos(ang) * rad;
+          const sy = Y - 136 + Math.sin(ang) * rad * 0.72;
+          const ss = ph > 0.7 ? 3 : 2;
+          R(sx - ss / 2, sy - ss / 2, ss, ss, ph > 0.55 ? "#fde047" : ph > 0.25 ? "#fb923c" : "#f97316");
+        }
       }
       // eye: big yellow eye (orange when hurt), black slit pupil, heavy angry brow (low at the front)
       R(bx - 99, Y - 179, 20, 16, cLine);
@@ -543,7 +806,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         R(bx - 106, Y - 132 + jaw, 4, 2, cHot);
       }
       // steam puffs from the nostril (more when angry or spitting)
-      const puffs = sp ? 4 : mad ? 3 : 2;
+      const puffs = sp ? 4 : charge ? 3 : mad ? 3 : 2;
       for (let k = 0; k < puffs; k++) {
         const ph = (t * 0.6 + k * 0.37) % 1;
         const px2 = bx - 120 - Math.round(ph * 14) - k * 2;
@@ -552,16 +815,43 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       }
       // fire breath jet from the open mouth while spitting
       if (sp) {
-        const fv = Math.min(1, (b.spitFlash || 0) / 0.34);
-        const n = Math.round(5 + fv * 7);
-        for (let k = 0; k < n; k++) {
-          const fx = bx - 120 - k * 7 + Math.round(Math.sin(t * 30 + k) * 2);
-          const fy = Y - 147 - Math.round(k * 1.6) + Math.round(Math.sin(t * 24 + k * 1.3) * 2);
-          const sz = Math.max(5, 20 - k);
-          R(fx - 9, fy - sz * 0.5, 11, sz, "#dc2626");
-          R(fx - 8, fy - sz * 0.42, 11, Math.max(3, sz * 0.84), "#f97316");
-          R(fx - 6, fy - sz * 0.26, 9, Math.max(2, sz * 0.52), "#fde047");
-          R(fx - 4, fy - sz * 0.14, 6, Math.max(2, sz * 0.28), "#fffbeb");
+        const fv = Math.min(1, (b.spitFlash || 0) / 0.3);
+        const jetLen = Math.round(3 + fv * 10);
+        // white-hot muzzle flash right at the mouth
+        if (fv > 0.55) {
+          const mr = 6 + Math.round((fv - 0.55) * 34);
+          r.save();
+          r.globalAlpha = 0.9;
+          r.fillStyle = "#f97316";
+          r.beginPath();
+          r.arc(bx - 122, Y - 140, mr, 0, Math.PI * 2);
+          r.fill();
+          r.fillStyle = "#fde047";
+          r.beginPath();
+          r.arc(bx - 122, Y - 140, Math.round(mr * 0.62), 0, Math.PI * 2);
+          r.fill();
+          r.fillStyle = "#fffbeb";
+          r.beginPath();
+          r.arc(bx - 122, Y - 140, Math.round(mr * 0.3), 0, Math.PI * 2);
+          r.fill();
+          r.restore();
+        }
+        for (let k = 0; k < jetLen; k++) {
+          const wob = Math.round(Math.sin(t * 34 + k * 1.7) * (1 + k * 0.25));
+          const fx = bx - 122 - k * 6;
+          const fy = Y - 140 - Math.round(k * 0.9) + wob;
+          const hh = Math.max(5, 20 - k * 1.2);
+          R(fx - 6, fy - hh * 0.5, 8, hh, "#dc2626");
+          R(fx - 6, fy - hh * 0.4, 8, Math.max(3, hh * 0.8), "#f97316");
+          R(fx - 4, fy - hh * 0.24, 6, Math.max(2, hh * 0.5), "#fde047");
+          R(fx - 2, fy - hh * 0.1, 4, Math.max(2, hh * 0.26), "#fffbeb");
+        }
+        // flying embers in front of the jet
+        for (let k = 0; k < 5; k++) {
+          const ph = (t * 7 + k * 0.21) % 1;
+          const ex = bx - 126 - jetLen * 6 - ph * 26;
+          const ey = Y - 140 - Math.round(ph * 12) + Math.sin(t * 20 + k * 2.1) * 5;
+          R(ex, ey, 2, 2, k % 2 ? "#fde047" : "#fb923c");
         }
       }
       // near leg (front)
@@ -693,49 +983,97 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         }
       }
       r.restore();
-      // ── fire bombs in flight ────────────────────────────────────────────────
+      // ── fire bombs in flight: a burning comet with a curved flame tail ──────
       for (const bm of b.bombs) {
         const tx = typeof bm.tx === "number" ? bm.tx : bm.x;
-        const flick = Math.round(Math.sin(t * 20 + bm.x * 0.15) * 2);
+        const age = bm.t || 0;
+        const grav = bm.g || 1050;
+        const flick = Math.round(Math.sin(t * 26 + bm.x * 0.11) * 2);
+        // landing reticle on the ground: a pulsing ring that tightens as the hit comes
+        const near = Math.max(0, Math.min(1, 1 - (gy - 16 - bm.y) / 150));
         r.save();
-        r.globalAlpha = 0.45 + 0.25 * Math.sin(t * 9);
+        const rr = 34 - near * 10 + Math.round(Math.sin(t * 12) * 2);
+        r.globalAlpha = 0.35 + near * 0.5;
         r.strokeStyle = "#fb923c";
         r.lineWidth = 2;
         r.beginPath();
-        r.ellipse(tx, gy - 10, 26, 8, 0, 0, Math.PI * 2);
+        r.ellipse(tx, gy - 8, rr, Math.round(rr * 0.34), 0, 0, Math.PI * 2);
         r.stroke();
-        r.globalAlpha = 0.22;
+        r.globalAlpha = 0.2 + near * 0.3;
         r.fillStyle = "#f97316";
         r.beginPath();
-        r.ellipse(tx, gy - 10, 12, 4, 0, 0, Math.PI * 2);
+        r.ellipse(tx, gy - 8, Math.round(rr * 0.5), Math.round(rr * 0.17), 0, 0, Math.PI * 2);
         r.fill();
-        r.globalAlpha = 0.18;
+        r.globalAlpha = 0.55 + near * 0.3;
+        r.fillStyle = "#fde047";
+        for (let k = 0; k < 4; k++) {
+          const ang = t * 2.6 + k * Math.PI / 2;
+          r.fillRect(Math.round(tx + Math.cos(ang) * rr - 1), Math.round(gy - 8 + Math.sin(ang) * rr * 0.34 - 1), 2, 2);
+        }
+        r.restore();
+        // ground shadow under the fireball (grows as it comes down)
+        r.save();
+        r.globalAlpha = 0.12 + near * 0.2;
         r.fillStyle = "#000000";
         r.beginPath();
-        r.ellipse(bm.x, gy - 12, 12, 4, 0, 0, Math.PI * 2);
+        r.ellipse(bm.x, gy - 6, 8 + near * 6, 3 + near * 2, 0, 0, Math.PI * 2);
         r.fill();
         r.restore();
-        // flame tail (trails behind the fireball, opposite to its flight direction)
-        R(bm.x - bm.vx * 0.055 - 5 + flick, bm.y - bm.vy * 0.05 - 4, 15, 10, "#dc2626");
-        R(bm.x - bm.vx * 0.038 - 7 - flick, bm.y - bm.vy * 0.034 - 6, 16, 13, "#f97316");
-        R(bm.x - bm.vx * 0.02 - 8, bm.y - bm.vy * 0.018 - 8, 17, 17, "#fb923c");
-        // fireball body (about the size of the old bomb)
-        R(bm.x - 13, bm.y - 10, 22, 22, "#f97316");
-        R(bm.x - 10, bm.y - 13, 16, 28, "#f97316");
-        R(bm.x - 15, bm.y - 7, 28, 16, "#f97316");
-        R(bm.x - 11, bm.y - 11, 20, 22, "#fdba74");
-        R(bm.x - 9, bm.y - 9, 18, 18, "#fbbf24");
-        R(bm.x - 6, bm.y - 6, 12, 12, "#fde047");
-        R(bm.x - 3, bm.y - 3, 7, 7, "#fffbeb");
-        // wobbling flame tongues on the sides
-        R(bm.x - 18, bm.y - 3 + flick, 5, 7, "#dc2626");
-        R(bm.x + 12, bm.y - 6 - flick, 5, 8, "#dc2626");
-        R(bm.x - 5, bm.y - 17 - flick, 6, 6, "#f97316");
-        // embers
-        R(bm.x + 11 + flick, bm.y - 15 - flick, 3, 3, "#fde047");
-        R(bm.x - 19 + flick, bm.y + 4, 3, 3, "#fb923c");
-        R(bm.x + 5, bm.y + 14 + flick, 3, 3, "#f97316");
-        R(bm.x - 8 + flick, bm.y - 18, 2, 2, "#fbbf24");
+        // curved flame tail: ghost puffs along the path the fireball just flew
+        for (let j = 9; j >= 1; j--) {
+          const tau = j * 0.036;
+          if (age < tau) continue;
+          const px = bm.x - bm.vx * tau;
+          const py = bm.y - bm.vy * tau + 0.5 * grav * tau * tau;
+          const wob = (j + Math.floor(t * 22)) % 2 ? 1 : -1;
+          const s = Math.max(3, 15 - j * 1.4);
+          const hx = Math.round(px - s / 2 + wob);
+          const hy = Math.round(py - s / 2);
+          R(hx, hy, s, s, j >= 8 ? "#991b1b" : j >= 5 ? "#dc2626" : j >= 3 ? "#f97316" : "#fbbf24");
+          if (j <= 6) R(hx + 2, hy + 2, Math.max(2, s - 5), Math.max(2, s - 5), j <= 3 ? "#fde047" : "#fbbf24");
+          if (j <= 2) R(hx + 3, hy + 3, Math.max(1, s - 7), Math.max(1, s - 7), "#fffbeb");
+        }
+        // floating embers left behind the fireball
+        for (let k = 0; k < 4; k++) {
+          const ph = (age * 1.4 + k * 0.27) % 1;
+          const ex = bm.x - bm.vx * ph * 0.3 + Math.sin(age * 9 + k * 2.3) * (4 + ph * 10);
+          const ey = bm.y - bm.vy * ph * 0.22 + ph * 18 + k * 2;
+          R(ex + 6, ey, 2, 2, k % 2 ? "#fde047" : "#fb923c");
+        }
+        // fireball body: dark red rim, orange, amber, yellow and a white-hot centre
+        const oct = (cx, cy, hw, hh, col) => {
+          R(cx - hw + 2, cy - hh, hw * 2 - 4, hh * 2, col);
+          R(cx - hw, cy - hh + 2, hw * 2, hh * 2 - 4, col);
+        };
+        const bx2 = Math.round(bm.x), by2 = Math.round(bm.y);
+        r.save();
+        r.globalAlpha = 0.22 + 0.08 * Math.sin(t * 20);
+        r.fillStyle = "#fb923c";
+        r.beginPath();
+        r.arc(bx2, by2, 19 + Math.round(Math.sin(t * 18)), 0, Math.PI * 2);
+        r.fill();
+        r.restore();
+        oct(bx2, by2, 14, 13, "#b91c1c");
+        oct(bx2, by2, 12, 11, "#ea580c");
+        oct(bx2, by2, 10, 9, "#f97316");
+        oct(bx2, by2, 8, 7, "#fbbf24");
+        oct(bx2, by2, 5, 4, "#fde047");
+        R(bx2 - 2, by2 - 2, 4, 3, "#fffbeb");
+        // white-hot fleck that swirls inside the ball (gives it a rolling look)
+        const sw = t * 10;
+        R(bx2 + Math.cos(sw) * 5 - 1, by2 + Math.sin(sw) * 4 - 1, 3, 3, "#fffbeb");
+        // flame tongues whipping off the sides and the top
+        R(bx2 - 20, by2 - 2 + flick, 6, 5, "#dc2626");
+        R(bx2 + 14, by2 - 3 - flick, 6, 5, "#dc2626");
+        R(bx2 - 5 + flick, by2 - 19, 7, 6, "#ea580c");
+        R(bx2 - 3 + flick, by2 - 21, 4, 4, "#fbbf24");
+        R(bx2 - 15 + flick, by2 + 12, 5, 5, "#f97316");
+        R(bx2 + 10 - flick, by2 + 11, 5, 5, "#f97316");
+        // bright sparks
+        R(bx2 + 13 + flick, by2 - 15 - flick, 3, 3, "#fde047");
+        R(bx2 - 21 + flick, by2 + 5, 3, 3, "#fb923c");
+        R(bx2 + 3, by2 + 17 + flick, 3, 3, "#f97316");
+        R(bx2 - 9 + flick, by2 - 18, 2, 2, "#fbbf24");
       }
       r.restore();
       // HP pips above the T-Rex
@@ -766,8 +1104,378 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       }
       r.restore();
     }
+    prhDrawBossBlast(ctx) {
+      // Impact blast of a landed fire bomb: drawn after the runner so the flash covers the runner.
+      const b = this.boss;
+      if (!b || !b.bursts || b.bursts.length === 0) return;
+      const r = ctx || this.bCtx;
+      if (!r) return;
+      const gy = this.groundY;
+      const R = (x, y, w, h, c) => {
+        r.fillStyle = c;
+        r.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      };
+      r.save();
+      for (const bu of b.bursts) {
+        const k = Math.max(0, Math.min(1, bu.t / bu.max));
+        const x = Math.round(bu.x);
+        const baseY = gy - 14;
+        const tau = bu.t;
+        // scorch mark on the ground, fading out
+        r.save();
+        r.globalAlpha = 0.5 * (1 - k);
+        r.fillStyle = "#1c1917";
+        r.beginPath();
+        r.ellipse(x, gy - 3, 22 + k * 18, 5 + k * 2, 0, 0, Math.PI * 2);
+        r.fill();
+        r.restore();
+        // ground shock ring racing out
+        if (k < 0.8) {
+          const gr = k / 0.8;
+          r.save();
+          r.globalAlpha = (1 - gr) * 0.9;
+          r.strokeStyle = "#fbbf24";
+          r.lineWidth = 3;
+          r.beginPath();
+          r.ellipse(x, gy - 5, 18 + gr * 46, 5 + gr * 10, 0, 0, Math.PI * 2);
+          r.stroke();
+          r.restore();
+        }
+        // fireball flash and fire burst
+        if (k < 0.56) {
+          const f = k / 0.56;
+          const rad = 15 + f * 27;
+          const fy = baseY - 6 - f * 12;
+          r.save();
+          r.globalAlpha = (1 - f) * 0.95;
+          r.fillStyle = "#dc2626";
+          r.beginPath();
+          r.arc(x, fy, rad + 7, 0, Math.PI * 2);
+          r.fill();
+          r.fillStyle = "#f97316";
+          r.beginPath();
+          r.arc(x, fy, rad, 0, Math.PI * 2);
+          r.fill();
+          r.fillStyle = "#fde047";
+          r.beginPath();
+          r.arc(x, fy, rad * 0.64, 0, Math.PI * 2);
+          r.fill();
+          r.fillStyle = "#fffbeb";
+          r.beginPath();
+          r.arc(x, fy - 1, rad * 0.34, 0, Math.PI * 2);
+          r.fill();
+          r.restore();
+        }
+        // white-hot starburst at the first instant of the hit
+        if (k < 0.2) {
+          const sb = 1 - k / 0.2;
+          const len = Math.round(20 + sb * 34);
+          r.save();
+          r.globalAlpha = sb;
+          R(x - 3, baseY - 8 - len, 6, len * 2, "#fde047");
+          R(x - len, baseY - 12, len * 2, 6, "#fde047");
+          R(x - 2, baseY - 8 - len + 8, 4, len * 2 - 16, "#fffbeb");
+          R(x - len + 10, baseY - 11, len * 2 - 20, 4, "#fffbeb");
+          r.restore();
+        }
+        // flame tongues thrown out in a fan, then turning into grey smoke
+        for (let i = 0; i < 11; i++) {
+          if (k >= 0.86) continue;
+          const fk = 1 - Math.pow(1 - Math.min(1, k * 1.3), 2);
+          const ang = Math.PI + (i + 0.5) * (Math.PI / 11);
+          const spd = 96 + (i % 3) * 34;
+          const px = x + Math.cos(ang) * spd * fk;
+          const py = Math.min(gy - 3, baseY - 4 + Math.sin(ang) * spd * fk + 90 * fk * fk);
+          const sz = Math.max(3, Math.round(11 - fk * 6));
+          r.save();
+          r.globalAlpha = k < 0.66 ? 1 : Math.max(0, (0.86 - k) / 0.2) * 0.8;
+          const col = k < 0.16 ? "#fef08a" : k < 0.32 ? "#fde047" : k < 0.48 ? "#fb923c" : k < 0.62 ? "#ea580c" : k < 0.74 ? "#b91c1c" : "#64748b";
+          R(px - sz / 2, py - sz / 2, sz, sz, col);
+          if (k < 0.32) R(px - sz / 2 + 1, py - sz / 2 + 1, Math.max(1, sz - 3), Math.max(1, sz - 3), "#fffbeb");
+          r.restore();
+        }
+        // sparks that shoot out and fall back down
+        if (k < 0.92) {
+          for (let i = 0; i < 10; i++) {
+            const dir = i % 2 === 0 ? 1 : -1;
+            const vx = dir * (48 + i * 13);
+            const vy = -(110 + (i % 4) * 30);
+            const px = x + vx * tau;
+            const py = baseY - 6 + vy * tau + 300 * tau * tau;
+            r.save();
+            r.globalAlpha = Math.max(0, 1 - k * 1.05);
+            R(px, py, 3, 3, i % 3 === 0 ? "#fffbeb" : i % 3 === 1 ? "#fde047" : "#fb923c");
+            r.restore();
+          }
+        }
+      }
+      r.restore();
+    }
 `;
 add("v6-boss-trex-draw", OLD_DRAW, NEW_DRAW);
+
+// ---- Dino Island chase: visible, grounded, detailed T-Rex ---------------------------
+const OLD_CHASER = between(
+  "  function drawChasingDinosaur(r, runnerX, groundY, jumpY, chaseState, phase) {\n",
+  "\n  // src/game/biomes/farm.ts\n",
+  "drawChasingDinosaur"
+);
+const NEW_CHASER = `  function drawChasingDinosaur(r, runnerX, groundY, jumpY, chaseState, phase) {
+    if (!chaseState || !chaseState.active) return;
+    const gy = groundY;
+    const eggs = Math.max(0, chaseState.crushedEggs || 0);
+    const dist = Math.max(0, chaseState.distancePx || 0);
+    const frac = Math.max(0, Math.min(1, dist / DINO_CHASE_ESCAPE_DIST_PX));
+    const gap = 8 + Math.round(frac * 48);
+    const sx = Math.round(runnerX - gap);
+    const enraged = eggs > 0;
+    const close = frac < 0.2;
+    const stride = Math.sin(phase * 6);
+    const liftA = stride > 0 ? 0 : 6;
+    const liftB = stride > 0 ? 6 : 0;
+    const bounce = Math.abs(Math.round(stride * 2));
+    const by = gy - bounce;
+    const tb = Math.round(Math.sin(phase * 2.6) * 2);
+    const look = Math.max(0, Math.min(1, (jumpY || 0) / 56));
+    const hy = by - Math.round(look * 6);
+    const chomp = Math.floor(phase * 2.2) % 2;
+    const jaw = close ? 5 + chomp * 7 : 1 + chomp * 2;
+    const cDeep = eggs === 0 ? "#14532d" : eggs === 1 ? "#365314" : eggs === 2 ? "#7c2d12" : "#7f1d1d";
+    const cDark = eggs === 0 ? "#166534" : eggs === 1 ? "#3f6212" : eggs === 2 ? "#9a3412" : "#991b1b";
+    const cMain = eggs === 0 ? "#15803d" : eggs === 1 ? "#4d7c0f" : eggs === 2 ? "#c2410c" : "#b91c1c";
+    const cHi = eggs === 0 ? "#22c55e" : eggs === 1 ? "#65a30d" : eggs === 2 ? "#ea580c" : "#dc2626";
+    const cBelly = eggs === 0 ? "#bef264" : eggs === 1 ? "#ecfccb" : eggs === 2 ? "#fed7aa" : "#fecaca";
+    const cBellySh = eggs === 0 ? "#4d7c0f" : eggs === 1 ? "#4d7c0f" : eggs === 2 ? "#c2410c" : "#b91c1c";
+    const cSpike = eggs === 0 ? "#4ade80" : eggs === 1 ? "#a3e635" : eggs === 2 ? "#fdba74" : "#facc15";
+    const cEye = eggs === 0 ? "#fde047" : eggs === 1 ? "#fde047" : eggs === 2 ? "#fb923c" : "#f87171";
+    const cPupil = "#0f172a";
+    const cTooth = "#fff7ed";
+    const cMouth = "#450a0a";
+    const cClaw = "#f8fafc";
+    // dust kicked up behind the running feet
+    for (let i = 0; i < 3; i++) {
+      const dk = (phase * 1.3 + i * 0.33) % 1;
+      const dxp = sx - 72 - Math.round(dk * 24);
+      const dyp = gy - 4 - Math.round(dk * 8);
+      r.drawDisc(dxp, dyp, 2 + dk * 2, "rgba(214, 197, 160, " + (0.5 * (1 - dk)).toFixed(2) + ")");
+    }
+    r.drawContactShadow(sx - 36, gy, 48, 0, null, 0.4);
+    // tail: three segments that rise and sway to the left
+    r.fillShadedBox(sx - 102 + tb, by - 54 + tb, 15, 8, cHi, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 92 + tb, by - 50 + Math.round(tb * 0.5), 16, 11, cHi, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 80, by - 46, 17, 14, cHi, cMain, cDark, cDeep);
+    // far leg (darker, behind the body)
+    r.fillShadedBox(sx - 58, by - 38, 15, 18, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 53, by - 22, 8, gy - 6 - liftB - (by - 22), cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 59, gy - 6 - liftB, 17, 6, cMain, cDark, cDeep);
+    r.rect(sx - 44, gy - 5 - liftB, 3, 2, cClaw);
+    r.rect(sx - 46, gy - 2 - liftB, 3, 2, cClaw);
+    // torso + shoulder hump
+    r.fillShadedBox(sx - 66, by - 60, 42, 32, cHi, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 52, by - 68, 28, 10, cHi, cMain, cDark, cDeep);
+    // dorsal spines along the hump
+    for (let i = 0; i < 5; i++) {
+      r.rect(sx - 50 + i * 5, by - 71, 3, 3, cSpike);
+      r.rect(sx - 49 + i * 5, by - 73, 1, 2, cSpike);
+    }
+    // dark stripes on the back
+    r.rect(sx - 60, by - 58, 4, 12, cDark);
+    r.rect(sx - 49, by - 66, 4, 10, cDark);
+    r.rect(sx - 39, by - 66, 4, 9, cDark);
+    // belly plates
+    r.rect(sx - 42, by - 56, 16, 18, cBelly);
+    r.hline(sx - 40, sx - 28, by - 51, cBellySh);
+    r.hline(sx - 40, sx - 28, by - 45, cBellySh);
+    // near leg (in front of the body)
+    r.fillShadedBox(sx - 42, by - 40, 15, 20, cHi, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 37, by - 22, 9, gy - 6 - liftA - (by - 22), cHi, cMain, cDark, cDeep);
+    r.fillShadedBox(sx - 44, gy - 6 - liftA, 19, 6, cHi, cMain, cDark, cDeep);
+    r.rect(sx - 26, gy - 5 - liftA, 3, 2, cClaw);
+    r.rect(sx - 29, gy - 2 - liftA, 3, 2, cClaw);
+    // tiny arm
+    r.rect(sx - 34, by - 56, 4, 9, cMain);
+    r.rect(sx - 34, by - 50, 9, 4, cMain);
+    r.rect(sx - 34, by - 56, 4, 1, cHi);
+    r.rect(sx - 25, by - 50, 2, 1, cClaw);
+    r.rect(sx - 26, by - 47, 2, 1, cClaw);
+    // neck
+    r.fillShadedBox(sx - 40, hy - 88, 18, 34, cHi, cMain, cDark, cDeep);
+    // skull
+    r.fillShadedBox(sx - 32, hy - 94, 32, 22, cHi, cMain, cDark, cDeep);
+    // crest ridges on top of the skull
+    r.rect(sx - 28, hy - 97, 4, 3, cSpike);
+    r.rect(sx - 20, hy - 96, 4, 2, cSpike);
+    // angry brow (low at the front)
+    r.rect(sx - 29, hy - 91, 8, 3, cDeep);
+    r.rect(sx - 22, hy - 90, 6, 3, cDeep);
+    r.rect(sx - 17, hy - 88, 5, 2, cDeep);
+    // eye socket, eye, slit pupil, glint, lower lid
+    r.rect(sx - 26, hy - 89, 9, 8, cDeep);
+    r.rect(sx - 25, hy - 87, 7, 5, cEye);
+    r.rect(sx - 22, hy - 87, 2, 5, cPupil);
+    r.px(sx - 24, hy - 87, "#ffffff");
+    r.hline(sx - 25, sx - 19, hy - 82, cDark);
+    // nostril and snout scales
+    r.rect(sx - 5, hy - 85, 2, 2, cDeep);
+    r.px(sx - 9, hy - 88, cMain);
+    r.px(sx - 12, hy - 79, cMain);
+    // mouth interior, tongue
+    r.rect(sx - 24, hy - 72, 24, 3 + jaw, cMouth);
+    if (jaw >= 4) r.rect(sx - 18, hy - 70 + Math.round(jaw * 0.6), 11, 3, "#f87171");
+    // upper teeth (hang down) and front fang
+    for (let i = 0; i < 4; i++) r.rect(sx - 23 + i * 5, hy - 73, 3, 4, cTooth);
+    r.rect(sx - 4, hy - 73, 3, 6, cTooth);
+    // lower jaw and lower teeth (point up)
+    r.fillShadedBox(sx - 26, hy - 70 + jaw, 24, 7, cHi, cMain, cDark, cDeep);
+    for (let i = 0; i < 3; i++) r.rect(sx - 21 + i * 6, hy - 74 + jaw, 3, 4, cTooth);
+    r.rect(sx - 29, hy - 74, 5, 4, cDeep);
+    // steam puffs from the nostril once the T-Rex is enraged
+    if (enraged) {
+      for (let i = 0; i < 2; i++) {
+        const sk = (phase * 1.5 + i * 0.5) % 1;
+        r.drawDisc(sx - 6 - Math.round(sk * 7), hy - 90 - Math.round(sk * 12), 2 + sk * 2, "rgba(226, 232, 240, " + (0.55 * (1 - sk)).toFixed(2) + ")");
+      }
+    }
+    // anger mark over the eye when two or more eggs are crushed
+    if (eggs >= 2) {
+      const av = eggs >= 3 ? "#ef4444" : "#fb923c";
+      r.px(sx - 15, hy - 98, av);
+      r.px(sx - 12, hy - 97, av);
+      r.px(sx - 17, hy - 96, av);
+    }
+  }
+`;
+add("v6-dino-chaser-draw", OLD_CHASER, NEW_CHASER);
+
+// ---- Dino Island chase: harder, closer, sooner, and dashing really helps ------------
+add(
+  "v6-dino-chase-trigger",
+`      if (next.cooldownSec <= 0 && ctx.score >= 8 || ctx.forceActive) {
+        next.active = true;
+        next.distancePx = ctx.forceActive ? 160 : 148;
+        next.roarFlashTimer = 0.85;`,
+`      if (next.cooldownSec <= 0 && (ctx.forceActive || ctx.score >= 8)) {
+        next.active = true;
+        next.distancePx = ctx.forceActive ? 150 : 126;
+        next.roarFlashTimer = 0.85;`
+);
+add(
+  "v6-dino-chase-dash-escape",
+`    const playerRatio = ctx.isDashing ? 1.55 : Math.max(0.5, effectivePlayerScale / naturalScale);`,
+`    const playerRatio = ctx.isDashing ? 1.75 : Math.max(0.5, effectivePlayerScale / naturalScale);`
+);
+add(
+  "v6-dino-chase-retrigger",
+`      next.active = false;
+      next.cooldownSec = 14;
+      next.distancePx = 150;`,
+`      next.active = false;
+      next.cooldownSec = ctx.forceActive ? 4 : 8;
+      next.distancePx = 150;`
+);
+add(
+  "v6-dino-chase-first-cooldown-a",
+`      this.mountainRockfallSeq = 1;
+      this.dinoChase = createInitialDinoChaseState(4.5);`,
+`      this.mountainRockfallSeq = 1;
+      this.dinoChase = createInitialDinoChaseState(3);`
+);
+add(
+  "v6-dino-chase-first-cooldown-b",
+`      this.mountainRockfallTimer = 4.2 + Math.random() * 3;
+      this.dinoChase = createInitialDinoChaseState(4.5);`,
+`      this.mountainRockfallTimer = 4.2 + Math.random() * 3;
+      this.dinoChase = createInitialDinoChaseState(3);`
+);
+add(
+  "v6-dino-chase-first-cooldown-c",
+`      this.iceCavernIcicleCooldown = nextBiome === "iceCavern" ? 7.5 + Math.random() * 4 : 9;
+      this.dinoChase = createInitialDinoChaseState(4.5);`,
+`      this.iceCavernIcicleCooldown = nextBiome === "iceCavern" ? 7.5 + Math.random() * 4 : 9;
+      this.dinoChase = createInitialDinoChaseState(3);`
+);
+add(
+  "v6-dino-chase-hud-speed",
+`      const dinoChaseSpeedPct = Math.round(getDinoChaseSpeedMult(this.dinoChase.crushedEggs) * 100);`,
+`      const dinoHudDiff = computeBiomeDifficultyConfig(effBiome, this.score);
+      const dinoHudNatural = this.speed * dinoHudDiff.baseSpeedMult * (1 + Math.min(this.score / dinoHudDiff.scoreRampDivisor, dinoHudDiff.maxScoreSpeedBonus));
+      const dinoChaseSpeedPct = Math.round((getDinoChaseSpeedMult(this.dinoChase.crushedEggs) + Math.max(0, dinoHudNatural - 1) * 0.24) * 100);`
+);
+
+// ---- Dino Island world card + Crack the Egg card: the chase is shown there too ------
+add(
+  "v6-dino-world-card-chase",
+`      case "dinoIsland": {
+        drawDinoIslandBackground(r, gY, cycle, totalCycle, scroll, animT, clearW);
+        drawDinoEgg(r, makeObs("dinoEgg", 176, 24, 26, 0), gY, animT);
+        drawDinoEgg(r, makeObs("dinoEgg", 468, 26, 28, 1), gY, animT);
+        break;
+      }`,
+`      case "dinoIsland": {
+        drawDinoIslandBackground(r, gY, cycle, totalCycle, scroll, animT, clearW);
+        drawDinoEgg(r, makeObs("dinoEgg", 176, 24, 26, 0), gY, animT);
+        drawDinoEgg(r, makeObs("dinoEgg", 468, 26, 28, 1), gY, animT);
+        drawChasingDinosaur(r, 330, gY, 0, { ...createInitialDinoChaseState(0), active: true, distancePx: 112, crushedEggs: 1 }, animT * 2);
+        drawWorldStyleRunner(r, 330, 0, 3, { shirtIdx: 2 });
+        break;
+      }`
+);
+add(
+  "v6-crack-egg-card-stand",
+`      drawChasingDinosaur(
+        r,
+        268,
+        gY,
+        0,
+        {
+          ...createInitialDinoChaseState(0),
+          active: true,
+          distancePx: 98,
+          crushedEggs: 2
+        },
+        phase
+      );
+      drawWorldStyleRunner(r, 278, 22, 3, { isAirborne: true, shirtIdx: 2 });`,
+`      drawChasingDinosaur(
+        r,
+        276,
+        gY,
+        0,
+        {
+          ...createInitialDinoChaseState(0),
+          active: true,
+          distancePx: 112,
+          crushedEggs: 2
+        },
+        phase
+      );
+      drawWorldStyleRunner(r, 276, 0, 3, { shirtIdx: 2 });`
+);
+
+// ---- Card runners: normal stride (9 was 20x the game value and drew a long leg line) --
+add(
+  "v6-card-runner-stride",
+`      frameIdx,
+      strideWidth: 9,
+      shieldActive: false,`,
+`      frameIdx,
+      strideWidth: 0.42,
+      shieldActive: false,`
+);
+
+// ---- Dash timer must tick down again: the old engine-frame-methods patch dropped this line, so one dash lasted forever --
+add(
+  "v6-dash-timer-decrement",
+`    updateGame(dt) {
+      if (this.mainMenuOpen || this.paused || this.gameOver) return;
+      this.prhTickPetsAndBoss(dt);
+      if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);`,
+`    updateGame(dt) {
+      if (this.mainMenuOpen || this.paused || this.gameOver) return;
+      if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.prhTickPetsAndBoss(dt);
+      if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);`
+);
 
 // ---- validate + write ------------------------------------------------------------
 for (const p of P) {
