@@ -231,7 +231,8 @@ now shows a real capture of the running game from `tutorial-art/`.
   tiny arms, near/far legs with a walk/run stride, steam puffs, 6 HP pips; the glowing
   core, the aim ring and the hurt flash are kept at the old core position.
 - **Fire bombs:** the T-Rex opens its jaw, a flame breath jet shoots from its mouth and
-  it spits an orange/yellow fireball from the mouth (`bx - 106`, `gy - 148`). The fireball
+  it spits an orange/yellow fireball from the mouth (first version: `bx - 106`, `gy - 148`;
+  after the fix in 4.3: `bx - 50`, `gy - 140`). The fireball
   arcs to the runner's ground position in about 1.2 s and is drawn with a flame tail, a
   ground target ring and embers. Damage and dodge rules are unchanged (jump over or
   duck). Bomb graphics: the black round bomb drawing is gone.
@@ -240,7 +241,8 @@ now shows a real capture of the running game from `tutorial-art/`.
   say "fire bombs" in English, Chinese, Spanish, French and Arabic (checked in the live
   engine with `prhBossText()`).
 - **Build:** `node build/build.mjs` -> "game.js built: 2.30 MB, 224 patches applied,
-  87326 source lines"; `node --check game.js` passes; new `mustContain` markers for the
+  87326 source lines" (after the fixes in 4.3: 242 patches, 87330 source lines);
+  `node --check game.js` passes; new `mustContain` markers for the
   speed ramp, the run animation speed, the spit timer, the fire bomb spawn and the fire
   bomb texts are present.
 - **Browser (Chromium, local server, seeded save):** Boss Run started from the Worlds
@@ -250,8 +252,60 @@ now shows a real capture of the running game from `tutorial-art/`.
   hit the normal Boss Run death screen appears. Tutorial page 7 shows the new
   `tutorial-art/07-boss-run.png` (960x540, loaded) and the new fire bomb bullet. No page
   or console errors (`out/boss-probe.mjs`, `out/final-check.mjs`, `out/v6-tut-p7.png`).
-- **Not checked:** beating the boss in the browser (victory flow code was not changed),
-  and the full 5-agent play test was not repeated.
+- **Not checked:** beating the boss in the browser without a test guard (the victory flow
+  was checked later in 4.3 with an invulnerability guard), and the full 5-agent play test
+  was not repeated.
+
+### 4.3 Bug fixes after the T-Rex change (dev server restart)
+
+- **Dev server:** the local `python3 -m http.server 3000` was stopped and started again in
+  the background (`/tmp/devserver.pid`, log `/tmp/devserver.log`). `index.html`,
+  `game.js` and `styles.css` answer 200 over HTTP, also with the preview Host header,
+  and the preview was shown again.
+- **The T-Rex no longer covers the runner:** the body was drawn around the boss x (bx),
+  so with the hover gap of 18..130 px the runner stood inside the T-Rex belly and head
+  (seen in `out/cap/raw/p-04.png`, `out/zoom-overlap.png`). The body is now drawn with
+  `r.translate(56, 0)` and translated back before the core, so the glowing core (still at
+  bx) sits at the front of the T-Rex chest and the runner stands in front of the T-Rex.
+  The shadow, the scurry speed lines, the fire-breath jet and the steam follow the body.
+  Fire bombs now leave the mouth at `bx - 50`, `gy - 140 + sin(bob) * 6` (was `bx - 106`,
+  `gy - 148`). Core hit rules, reach and damage are unchanged. Frames: new
+  `out/cap/raw/c-00.png`, `c-01.png`, `out/cap/raw/close-stomp-*.png`.
+- **No air-raid bomber in Boss Run:** the war-biome bomber ("DUCK! BOMBER!") dropped a
+  5-heart shell during the boss fight. With 3 hearts that is an instant death, also while
+  the runner is in the air to stomp the core, and it ignores `invulnTimer` (reproduced in
+  `out/boss-win.mjs --guard`: jump for the core at 12.37 s, death at 12.41 s from 3
+  hearts). The bomber spawn now also checks `this.activeMiniGame !== "bossRun"`. War
+  shooter bullets, burning tanks, barbed wire and birds stay: a 22 s probe shows bomber 0,
+  bomber popup 0, and lane obstacle types `barbedWire,burningTank,bird,soldierBullet`
+  (`out/verify-fixes.mjs`).
+- **Boss Run card texts:** the minigame card (twist, hazards summary) and the UI boss twist
+  in 5 languages said the boss "throws bombs"; they now say it spits fire bombs (en
+  "spits fire bombs", zh "喷出火焰炸弹", es "escupe bombas de fuego", fr "crache des bombes
+  de feu", ar "ينفث الزعيم ... قنابل نارية"). Checked in the menu: the English card shows
+  SPITS FIRE BOMBS and no THROWS BOMBS; the Chinese card shows 喷出火焰炸弹 and no 投掷炸弹.
+  `game.js` has no "throws bombs", "lanza bombas", "lance des bombes" or "يرمي الزعيم" left.
+- **Tutorial picture 07:** re-captured from the fixed build (`out/cap-shot.mjs`, clean frame
+  `out/cap/raw/c-01.png`: clear weather, 6 HP pips, 3 hearts, fireball in flight) and
+  composed again with `out/compose-art.mjs`. Only `tutorial-art/07-boss-run.png` changed
+  (sha256 dd384549044b09b87e14e3c53d4154690d0bce520b0c318fbaa6547626eb0178); the other 8
+  pictures are byte-identical.
+- **Autopilot check (`out/boss-win.mjs --guard`, invulnerability guard for the test only):**
+  6 core stomps in a row (HP 6->5->4->3->2->1->0) at 1.24, 5.91, 10.03, 14.56, 19.11 and
+  23.57 s; victory screen "BOSS DEFEATED! THE MEGA BOSS IS DOWN!", +5000 coins (60000 to
+  65222 with pickups), `won: true`, no errors. Without the guard the runner can still be
+  hit by lane hazards and by the boss (normal).
+- **Build:** `PRH_V6_SRC=/tmp/entry_base_208.js node build/.px/make_v6.mjs` -> 34 patches;
+  `node build/build.mjs` -> "game.js built: 2.30 MB, 242 patches applied, 87330 source
+  lines"; `node --check game.js` passes; new `mustContain` markers
+  `score>40&&this.activeMiniGame!=="bossRun"` and "spits fire bombs and sends shockwaves".
+- **Smoke tests after the fix:** `out/smoke.mjs` (8 tutorial pages with all pictures
+  loaded, 11 menu tabs, main run, 7 minigames, tutorial in 5 languages), the earlier
+  `out/final-check.mjs` (fire bomb text in 5 languages, fire bomb spawn, tutorial first
+  visit) and `out/verify-fixes.mjs`: no page or console errors.
+- **Not checked:** a full human play-through of Boss Run without the test guard, and the
+  Spanish, French and Arabic cards in the browser (their strings were only checked in
+  `game.js`). The full 5-agent play test was not repeated.
 
 ---
 
@@ -264,7 +318,7 @@ now shows a real capture of the running game from `tutorial-art/`.
 - `build/.px/make_v5.mjs` (new) - builds the 3 v5 patches from the 205-patch state, embeds `PRH_TUT_IMAGES`.
 - `build/v5_patches.mjs` (new, generated) - runtime block, reset hook, menu button.
 - `build/patches.mjs`, `build/build.mjs` - include V5 and V6 patches and check markers.
-- `build/.px/make_v6.mjs` (new) - builds the 16 V6 patches from the 208-patch state (Crack the Egg speed ramp and run animation, Boss Run fire bombs, boss texts, T-Rex boss draw).
+- `build/.px/make_v6.mjs` (new) - builds the 34 V6 patches from the 208-patch state (Crack the Egg speed ramp and run animation, Boss Run fire bombs, boss texts, T-Rex boss draw, T-Rex body anchored right of the core, no war bomber in Boss Run, card texts say fire bombs).
 - `build/v6_patches.mjs` (new, generated) - V6 patches.
 - `src/addon.css`, `styles.css` (generated) - tutorial styles.
 - `game.js` (generated) - rebuilt bundle.

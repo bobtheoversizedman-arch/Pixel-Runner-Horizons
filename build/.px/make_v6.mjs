@@ -82,8 +82,8 @@ add(
       if (b.bombTimer <= 0) {
         b.bombTimer = BOSS_BOMB_EVERY / mult;
         // The mouth sits at the front of the T-Rex head (same offset as in prhDrawBoss).
-        const mouthX = b.x - 106;
-        const mouthY = gy - 148 + Math.sin(b.bob) * 6;
+        const mouthX = b.x - 50;
+        const mouthY = gy - 140 + Math.sin(b.bob) * 6;
         b.spitFlash = 0.34;
         b.bombs.push({ x: mouthX, y: mouthY, vy: -210, vx: (rx - mouthX) / 1.15, tx: rx });
         this.audio.bossBombThrow();
@@ -111,6 +111,73 @@ add(
     ["القنابل تنهمر! الزعيم يفوز هذه الجولة.", "القنابل النارية تنهمر! الزعيم يفوز هذه الجولة."],
   ];
   pairs.forEach(([a, b], i) => add("v6-boss-text-fire-bombs-" + (i + 1), esc(a), esc(b)));
+}
+
+// ---- 4c. Boss Run: no war air-raid bomber during the boss fight --------------------
+// The war bomber shell does 5 hearts, so it is an instant kill at 3 hearts while the runner
+// must jump onto the core. The fight keeps the boss, its fire bombs, waves and lane obstacles.
+add(
+  "v6-boss-no-war-bomber",
+`        if (!this.warBomber && this.score > 40) {`,
+`        if (!this.warBomber && this.score > 40 && this.activeMiniGame !== "bossRun") {`
+);
+
+// ---- 4d. Boss Run card text: the boss spits fire bombs, not throws bombs (5 languages) ----
+{
+  const pairs = [
+    ["en-card-twist",
+      `threatTier: 5,\n      twist: "The Mega Boss throws bombs and sends shockwaves. Each hit takes 2 hearts!`,
+      `threatTier: 5,\n      twist: "The Mega Boss spits fire bombs and sends shockwaves. Each hit takes 2 hearts!`],
+    ["en-i18n-twist",
+      `        twist: "The Mega Boss throws bombs and sends shockwaves. Each hit takes 2 hearts!`,
+      `        twist: "The Mega Boss spits fire bombs and sends shockwaves. Each hit takes 2 hearts!`],
+    ["en-card-hazards",
+      `Every hit makes it faster.",\n      hazardsSummary: "The Mega Boss itself, its bombs and its shockwaves. Regular lane obstacles still appear, but no holes."`,
+      `Every hit makes it faster.",\n      hazardsSummary: "The Mega Boss itself, its fire bombs and its shockwaves. Regular lane obstacles still appear, but no holes."`],
+    ["en-i18n-hazards",
+      `        hazardsSummary: "The Mega Boss itself, its bombs and its shockwaves. Regular lane obstacles still appear, but no holes."`,
+      `        hazardsSummary: "The Mega Boss itself, its fire bombs and its shockwaves. Regular lane obstacles still appear, but no holes."`],
+    ["en-ui-twist",
+      `      bossTwist: "The boss throws bombs and sends shockwaves.`,
+      `      bossTwist: "The boss spits fire bombs and sends shockwaves.`],
+    ["zh-card-twist",
+      `      twist: "巨型首领投掷炸弹并释放冲击波，每次攻击扣 2 颗心！`,
+      `      twist: "巨型首领喷出火焰炸弹并释放冲击波，每次攻击扣 2 颗心！`],
+    ["zh-i18n-hazards",
+      `\\u5B83\\u7684\\u70B8\\u5F39\\u548C`,
+      `\\u5B83\\u7684\\u706B\\u7130\\u70B8\\u5F39\\u548C`],
+    ["zh-ui-twist",
+      `      bossTwist: "首领投掷炸弹并释放冲击波，`,
+      `      bossTwist: "首领喷出火焰炸弹并释放冲击波，`],
+    ["es-card-twist",
+      `      twist: "El Mega Jefe lanza bombas y ondas de choque.`,
+      `      twist: "El Mega Jefe escupe bombas de fuego y ondas de choque.`],
+    ["es-i18n-hazards",
+      `        hazardsSummary: "El propio Mega Jefe, sus bombas y sus ondas.`,
+      `        hazardsSummary: "El propio Mega Jefe, sus bombas de fuego y sus ondas.`],
+    ["es-ui-twist",
+      `      bossTwist: "El jefe lanza bombas y ondas de choque.`,
+      `      bossTwist: "El jefe escupe bombas de fuego y ondas de choque.`],
+    ["fr-card-twist",
+      `      twist: "Le Méga Boss lance des bombes et des ondes de choc.`,
+      `      twist: "Le Méga Boss crache des bombes de feu et des ondes de choc.`],
+    ["fr-i18n-hazards",
+      `, ses bombes et ses ondes de choc.`,
+      `, ses bombes de feu et ses ondes de choc.`],
+    ["fr-ui-twist",
+      `      bossTwist: "Le boss lance des bombes et des ondes de choc.`,
+      `      bossTwist: "Le boss crache des bombes de feu et des ondes de choc.`],
+    ["ar-card-twist",
+      `      twist: "يرمي الزعيم الضخم القنابل ويطلق الموجات،`,
+      `      twist: "ينفث الزعيم الضخم قنابل نارية ويطلق الموجات،`],
+    ["ar-i18n-hazards",
+      `\\u0648\\u0642\\u0646\\u0627\\u0628\\u0644\\u0647 \\u0648\\u0645\\u0648\\u062C\\u0627\\u062A\\u0647`,
+      `\\u0648\\u0642\\u0646\\u0627\\u0628\\u0644\\u0647 \\u0627\\u0644\\u0646\\u0627\\u0631\\u064A\\u0629 \\u0648\\u0645\\u0648\\u062C\\u0627\\u062A\\u0647`],
+    ["ar-ui-twist",
+      `      bossTwist: "يرمي الزعيم القنابل ويطلق الموجات،`,
+      `      bossTwist: "ينفث الزعيم قنابل نارية ويطلق الموجات،`],
+  ];
+  pairs.forEach(([n, a, b]) => add("v6-boss-fire-bombs-" + n, a, b));
 }
 
 // ---- 5. Boss Run: giant red angry T-Rex draws over the old boss --------------------
@@ -227,7 +294,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       r.globalAlpha = 0.3;
       r.fillStyle = "#000000";
       r.beginPath();
-      r.ellipse(bx + 40, gy - 4, 86, 11, 0, 0, Math.PI * 2);
+      r.ellipse(bx + 80, gy - 4, 96, 11, 0, 0, Math.PI * 2);
       r.fill();
       r.restore();
       // speed lines while it scurries after a hit
@@ -240,7 +307,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         for (let k = 0; k < 4; k++) {
           const ly = Y - 128 + k * 26;
           const off = (t * 80 + k * 19) % 44;
-          const sx = sd < 0 ? bx + 60 + off : bx - 150 - off;
+          const sx = sd < 0 ? bx + 150 + off : bx - 84 - off;
           r.beginPath();
           r.moveTo(sx, ly);
           r.lineTo(sx + sd * 16, ly);
@@ -249,8 +316,11 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
         r.restore();
       }
       // ── the giant red angry T-Rex (faces left, toward the runner) ─────────────
+      // The body is drawn 56 px right of the boss x, so the glowing core sits at the front of the
+      // T-Rex chest and the runner stands in front of the chest instead of inside the T-Rex.
       r.save();
       r.globalAlpha = 1;
+      r.translate(56, 0);
       const sway = Math.round(Math.sin(t * 0.9) * 3);
       const stride = scurrying ? Math.round(Math.sin(t * 16) * 12) : Math.round(Math.sin(t) * 1.5);
       // tail (behind the body), swaying up and to the right
@@ -398,6 +468,7 @@ const NEW_DRAW = `    prhDrawBoss(ctx) {
       R(bx - 12 + stride, gy - 11, 10, 4, cClaw);
       R(bx - 14 + stride, gy - 6, 12, 4, cClaw);
       R(bx - 8 + stride, gy - 2, 10, 2, cClaw);
+      r.translate(-56, 0);
       // ── glowing weak core on the belly ──────────────────────────────────────
       r.save();
       r.globalAlpha = 1;

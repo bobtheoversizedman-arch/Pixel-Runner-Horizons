@@ -202,6 +202,8 @@ const mustContain = [
   ["13 boss trex fire bomb spit", "spitFlash"],
   ["13 boss trex fire bomb from mouth", ".34,t.bombs.push"],
   ["13 boss tips say fire bombs", "FIRE BOMBS AND SHOCKWAVES"],
+  ["13 boss no war bomber", "score>40&&this.activeMiniGame!==\"bossRun\""],
+  ["13 boss card says fire bombs", "spits fire bombs and sends shockwaves"],
 ];
 // index.html holds the loading screen script and must keep the 2 second minimum and zoom support.
 const outHtml = read("index.html");
