@@ -197,6 +197,11 @@ const mustContain = [
   ["12 tutorial real picture logo", "tutorial-art/runner.png"],
   ["12 tutorial picture element", "prh-tut-art"],
   ["12 tutorial audio hook name", "__prhTutorial"],
+  ["13 crack egg trex speed ramp", /Math\.max\(0,[A-Za-z_$]+-1\)\*\.12/],
+  ["13 crack egg trex run animation speed", "Math.min(1.2,(this.lastSpeedScale||1)-1)"],
+  ["13 boss trex fire bomb spit", "spitFlash"],
+  ["13 boss trex fire bomb from mouth", ".34,t.bombs.push"],
+  ["13 boss tips say fire bombs", "FIRE BOMBS AND SHOCKWAVES"],
 ];
 // index.html holds the loading screen script and must keep the 2 second minimum and zoom support.
 const outHtml = read("index.html");
@@ -214,7 +219,7 @@ if (missingHtml.length > 0) throw new Error("index.html is missing patched chang
 for (const iconFile of ["favicon.ico", "favicon.svg"]) {
   if (!fs.existsSync(path.join(root, iconFile))) throw new Error(iconFile + " is missing. Run node build/.px/make_favicon.mjs.");
 }
-const missing = mustContain.filter(([, k]) => !outCode.includes(k)).map(([n]) => n);
+const missing = mustContain.filter(([, k]) => (k instanceof RegExp ? !k.test(outCode) : !outCode.includes(k))).map(([n]) => n);
 if (missing.length > 0) throw new Error("game.js is missing patched changes: " + missing.join(", "));
 
 // ---- 4. Styles: compiled Tailwind file + our small add-on ---------------------

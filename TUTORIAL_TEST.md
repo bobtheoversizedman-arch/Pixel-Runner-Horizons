@@ -35,7 +35,7 @@ use React state or the game loop, so it is safe during reset.
   - `04-meters.png` - real Ocean run screen: HEARTS, ENERGY, WATER and AIR 17S.
   - `05-upgrades.png` - real Upgrades tab (16 upgrade cards with real prices).
   - `06-missions.png` - real Missions tab (Daily Rewards day 1-7, Daily Missions).
-  - `07-boss-run.png` - real Boss Run frame: MEGA BOSS banner, 6 HP bar, boss core.
+  - `07-boss-run.png` - real Boss Run frame: giant red angry T-Rex boss spitting a fire bomb, 6 HP bar, glowing core.
   - `08-ready.png` - real Park run screen with the runner jumping.
   - `runner.png` - real runner crop used as the logo in the tutorial top bar.
 - **Controls:** Back / Next buttons, 8 clickable page dots, keyboard arrows, Enter,
@@ -46,7 +46,8 @@ use React state or the game loop, so it is safe during reset.
 
 Source files: `build/.px/tutorial_text.mjs`, `build/.px/tutorial_art.mjs` (icons),
 `build/.px/tutorial_runtime.js`, `build/.px/make_v5.mjs` (generates
-`build/v5_patches.mjs`), `tutorial-art/*.png` (real pictures); tutorial CSS is
+`build/v5_patches.mjs`), `build/.px/make_v6.mjs` (generates `build/v6_patches.mjs`:
+T-Rex boss and Crack the Egg speed), `tutorial-art/*.png` (real pictures); tutorial CSS is
 appended to `src/addon.css`.
 
 ---
@@ -209,6 +210,49 @@ now shows a real capture of the running game from `tutorial-art/`.
   languages, and the reset/navigation checks. The page text, controls, reset hook and
   menu button were not changed by this swap (only the image element and CSS).
 
+### 4.2 T-Rex boss, fire bombs and Crack the Egg speed (later change)
+
+- **Crack the Egg / Dino Island:** the chasing T-Rex now follows the game speed ramp.
+  In `stepDinoChaseState` a speed-ramp bonus (`(naturalScale - 1) * 0.12`, max +0.086)
+  is added to the T-Rex speed multiplier, and the T-Rex run animation phase is
+  multiplied by `1 + min(1.2, lastSpeedScale - 1) * 0.9` so the legs move faster as
+  the game speeds up (up to 2.08x at the 1.2 speed scale and above).
+  Browser probe (Chromium, local build, `window.__engine`): speed scale rose from
+  1.004 to 1.193 (score 5 to 223); the measured T-Rex closing speed rose from about
+  9 px/s to about 15 px/s (formula: 9.05 px/s at 1.004, 15.6 px/s at 1.19; without
+  the ramp bonus it would be 10.6 px/s at 1.19). No page errors; frames captured
+  (`out/cap/raw/eg-*.png`). Not checked: catching the runner with the T-Rex (the test
+  runner hit an obstacle first).
+- **Boss Run:** the old robot boss drawing is replaced by a giant red angry T-Rex built
+  from 1-px `fillRect` blocks at the game's own resolution (768x384 buffer, same pixel
+  grid as the runner and the world): big skull and snout, teeth, yellow eye with a black
+  slit pupil and an orange eye when hurt, heavy black angry brow, orange anger spark
+  when hurt or spitting, dark red stripes, orange dorsal spikes, pale belly plates,
+  tiny arms, near/far legs with a walk/run stride, steam puffs, 6 HP pips; the glowing
+  core, the aim ring and the hurt flash are kept at the old core position.
+- **Fire bombs:** the T-Rex opens its jaw, a flame breath jet shoots from its mouth and
+  it spits an orange/yellow fireball from the mouth (`bx - 106`, `gy - 148`). The fireball
+  arcs to the runner's ground position in about 1.2 s and is drawn with a flame tail, a
+  ground target ring and embers. Damage and dodge rules are unchanged (jump over or
+  duck). Bomb graphics: the black round bomb drawing is gone.
+- **Texts:** tutorial page 7 bullet now says "FIRE BOMBS SHOOT FROM ITS MOUTH AND LAND
+  WHERE YOU STAND" (all 5 languages); the Boss Run tip and the first boss death line also
+  say "fire bombs" in English, Chinese, Spanish, French and Arabic (checked in the live
+  engine with `prhBossText()`).
+- **Build:** `node build/build.mjs` -> "game.js built: 2.30 MB, 224 patches applied,
+  87326 source lines"; `node --check game.js` passes; new `mustContain` markers for the
+  speed ramp, the run animation speed, the spit timer, the fire bomb spawn and the fire
+  bomb texts are present.
+- **Browser (Chromium, local server, seeded save):** Boss Run started from the Worlds
+  tab; canvas captures show the red T-Rex, open jaw and flame jet, the fireball in flight,
+  the core, the HP pips, the shield/hurt states and the runner; the probe log shows the
+  fire bomb created at the mouth and landing at the runner's x; after the third heart
+  hit the normal Boss Run death screen appears. Tutorial page 7 shows the new
+  `tutorial-art/07-boss-run.png` (960x540, loaded) and the new fire bomb bullet. No page
+  or console errors (`out/boss-probe.mjs`, `out/final-check.mjs`, `out/v6-tut-p7.png`).
+- **Not checked:** beating the boss in the browser (victory flow code was not changed),
+  and the full 5-agent play test was not repeated.
+
 ---
 
 ## 5. Files changed
@@ -219,7 +263,9 @@ now shows a real capture of the running game from `tutorial-art/`.
 - `build/.px/tutorial_runtime.js` (new) - overlay, real page pictures (`<img>`), input, scroll cue.
 - `build/.px/make_v5.mjs` (new) - builds the 3 v5 patches from the 205-patch state, embeds `PRH_TUT_IMAGES`.
 - `build/v5_patches.mjs` (new, generated) - runtime block, reset hook, menu button.
-- `build/patches.mjs`, `build/build.mjs` - include V5 patches and check markers.
+- `build/patches.mjs`, `build/build.mjs` - include V5 and V6 patches and check markers.
+- `build/.px/make_v6.mjs` (new) - builds the 16 V6 patches from the 208-patch state (Crack the Egg speed ramp and run animation, Boss Run fire bombs, boss texts, T-Rex boss draw).
+- `build/v6_patches.mjs` (new, generated) - V6 patches.
 - `src/addon.css`, `styles.css` (generated) - tutorial styles.
 - `game.js` (generated) - rebuilt bundle.
 - `TUTORIAL_TEST.md` - this report.
