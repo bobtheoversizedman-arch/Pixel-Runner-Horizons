@@ -307,6 +307,48 @@ now shows a real capture of the running game from `tutorial-art/`.
   Spanish, French and Arabic cards in the browser (their strings were only checked in
   `game.js`). The full 5-agent play test was not repeated.
 
+### 4.4 Phone landscape (sideways) compact layout (later change)
+
+- **Request:** make the UI better for phones held sideways, with no scrolling.
+- **Approach:** CSS only, in `src/addon.css` (section 14), inside
+  `@media (orientation: landscape) and (max-height: 480px)`. Menu, HUD, settings, pause
+  and death screen rules use the `main[data-device-mode="phone"]` prefix, so PC mode is
+  not touched; the tutorial overlay (outside `main`) uses the media query only. Portrait
+  phones and desktop windows keep the old layout.
+- **What changed:**
+  - Menu shell: header in one row (37 px, brand line and subtitle hidden), the 11 tabs
+    wrap and are all visible without sideways scroll (28 px, 8 px text), checker divider
+    hidden, frame padding 3 px, footer button 26-32 px.
+  - Each tab has its own compact layout: Worlds (14 page buttons in 3 rows, 4 cards in
+    one row without art, 2-column detail card, START RUN footer visible), Style, Upgrades
+    (4x4 cards), Magic Pets (5 columns), Missions (2 columns), Spinner (176 px wheel +
+    odds), Stats (career tiles in one row, biome records 4 columns), Controls,
+    Multiplayer (2 columns), Badges (7 columns), Credits.
+  - Tutorial overlay: full-screen card, top bar 20 px, art left / text right, 7.5 px
+    items, footer 26 px buttons, scroll cue hidden.
+  - Settings: 2-column card (193 px high), no inner scroll.
+  - In-game HUD: top bar 57 px (was 150 px), touch buttons at the bottom, 224 px free
+    play area between them.
+  - Death screen: card 560x204 px, pose stage 86x58 px next to the pose badge.
+- **Checks (Playwright, iPhone 13 UA, `hasTouch`, `isMobile`; real built `styles.css`):**
+  - 750x342, 667x375, 844x390 (en) and 750x342 (zh, es, fr, ar): `out/land-fit.mjs` ->
+    all 11 tabs `ok`, 0 clipped, doc = viewport (`out/land/final-*.png`).
+  - 750x342: `out/land-check2.mjs` -> tutorial 8 pages `over=0` (content 141..196 px in
+    a 262 px body; fr max 205, es 196, ar 187, zh 156); settings 742x193, scroll 189 =
+    client 189; HUD top 57 px, touch y 281..338, gap 224 px; pause 317x206; death 560x204
+    at y 69, `over=-69`; no page errors.
+  - Boss Run and Crack the Egg HUD (750x342, `out/land-hud.mjs`): top 57 px, gap 224 px.
+  - Unchanged layouts (`out/land-reg.mjs`): desktop 1366x768 (`mq=false`, `mode=pc`),
+    portrait phone 390x844 and 375x667 (`mq=false`, `mode=phone`, tabs scroll as before).
+  - `out/smoke.mjs` (desktop): 8 tutorial pages, 11 tabs, main run, 7 minigames, tutorial
+    in 5 languages, no errors.
+- **Build:** `node build/build.mjs` -> "game.js built: 2.30 MB, 242 patches applied, 87330
+  source lines"; `node --check game.js` passes; `game.js` unchanged (sha256 2323dd9a...);
+  `styles.css` sha256 8cd7d379...; new `mustContainCss` markers in `build/build.mjs`
+  check that the landscape block is in `styles.css`.
+- **Not checked:** a real phone or tablet (only the Playwright emulation), and screens
+  smaller than 667x375.
+
 ---
 
 ## 5. Files changed
@@ -321,6 +363,8 @@ now shows a real capture of the running game from `tutorial-art/`.
 - `build/.px/make_v6.mjs` (new) - builds the 34 V6 patches from the 208-patch state (Crack the Egg speed ramp and run animation, Boss Run fire bombs, boss texts, T-Rex boss draw, T-Rex body anchored right of the core, no war bomber in Boss Run, card texts say fire bombs).
 - `build/v6_patches.mjs` (new, generated) - V6 patches.
 - `src/addon.css`, `styles.css` (generated) - tutorial styles.
+- `src/addon.css`, `styles.css` (generated) - phone landscape compact layout (section 14: menu, HUD, settings, pause, death screen, tutorial).
+- `build/build.mjs` - `mustContainCss` check for the phone landscape block.
 - `game.js` (generated) - rebuilt bundle.
 - `TUTORIAL_TEST.md` - this report.
 

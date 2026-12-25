@@ -230,6 +230,16 @@ const stylesNow = read("styles.css");
 // Tailwind part = everything before the add-on marker. The add-on part is always re-read from src/addon.css.
 const tailwind = (stylesNow.includes(addonMarker) ? stylesNow.slice(0, stylesNow.indexOf(addonMarker)) : stylesNow).trimEnd();
 write("styles.css", `${tailwind}\n\n${addonMarker}\n${read("src/addon.css")}`);
+// The phone-landscape compact layout rules must be in the served stylesheet.
+const stylesOut = read("styles.css");
+const mustContainCss = [
+  ["14 phone landscape media query", "@media (orientation: landscape) and (max-height: 480px)"],
+  ["14 phone landscape tabs wrap", "flex-wrap: wrap !important;\n    overflow: visible !important;"],
+  ["14 phone landscape tutorial compact", "#prh-tutorial-overlay.prh-tut-overlay { padding: 4px !important; }"],
+  ["14 phone landscape death screen compact", "#death-page-card { max-width: 560px !important;"],
+];
+const missingCss = mustContainCss.filter(([, k]) => !stylesOut.includes(k)).map(([n]) => n);
+if (missingCss.length > 0) throw new Error("styles.css is missing the phone landscape styles: " + missingCss.join(", "));
 
 const size = (fs.statSync(outfile).size / (1024 * 1024)).toFixed(2);
 console.log(`game.js built: ${size} MB, ${log.length} patches applied, ${entrySource.split("\n").length} source lines`);

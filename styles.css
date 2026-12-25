@@ -767,3 +767,452 @@ html, body, #root {
   .prh-tut-dot,
   .prh-tut-btn { transition: none; }
 }
+
+/* ===== 14: Phone landscape (sideways) compact layout: menu, HUD, settings, pause, death screen and tutorial fit without scrolling ===== */
+@media (orientation: landscape) and (max-height: 480px) {
+  /* --- menu shell: header one row, tabs wrap, slim footer --- */
+  main[data-device-mode="phone"] #main-menu-overlay > div.menu-modal-container {
+    padding: 3px 4px 4px !important;
+    gap: 2px !important;
+    border-width: 2px !important;
+  }
+  main[data-device-mode="phone"] #main-menu-overlay .menu-modal-container > div.shrink-0.flex-wrap {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding-bottom: 1px !important;
+  }
+  main[data-device-mode="phone"] #main-menu-overlay .menu-modal-container > div.shrink-0.flex-wrap > div:first-child > div > div:first-child,
+  main[data-device-mode="phone"] #main-menu-overlay .menu-modal-container > div.shrink-0.flex-wrap > div:first-child > div > div:last-child {
+    display: none !important;
+  }
+  main[data-device-mode="phone"] #main-menu-overlay .menu-modal-container > div.shrink-0.flex-wrap h1 {
+    font-size: 14px !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+  }
+  main[data-device-mode="phone"] #main-menu-overlay .menu-modal-container > div.shrink-0.flex-wrap > div:last-child {
+    flex-wrap: nowrap !important;
+    width: auto !important;
+    margin-inline-start: auto !important;
+    gap: 4px !important;
+    justify-content: flex-end !important;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  main[data-device-mode="phone"] #menu-utility-bar {
+    flex-wrap: nowrap !important;
+    padding: 2px !important;
+    gap: 3px !important;
+  }
+  main[data-device-mode="phone"] #menu-utility-bar .game-btn {
+    min-height: 26px !important;
+    padding: 1px 6px !important;
+    font-size: 8.5px !important;
+    line-height: 1.1 !important;
+  }
+  main[data-device-mode="phone"] #menu-coin-balance {
+    padding: 1px 6px !important;
+    font-size: 9px !important;
+    min-height: 26px !important;
+  }
+  /* tabs: wrap, no sideways scroll */
+  main[data-device-mode="phone"] .menu-modal-container .pixel-checker-divider { display: none !important; }
+  main[data-device-mode="phone"] .chrome-tabs-bar {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    gap: 2px 3px !important;
+    padding: 2px 3px 0 !important;
+    scroll-snap-type: none !important;
+    touch-action: auto !important;
+  }
+  main[data-device-mode="phone"] .chrome-tab {
+    min-height: 26px !important;
+    padding: 3px 6px !important;
+    font-size: 8px !important;
+    gap: 3px !important;
+    letter-spacing: 0 !important;
+    scroll-snap-align: none !important;
+  }
+  main[data-device-mode="phone"] .chrome-tab.chrome-tab-active { padding-top: 4px !important; padding-bottom: 3px !important; }
+  main[data-device-mode="phone"] .chrome-tab > span:first-child { width: 5px !important; height: 5px !important; }
+  /* frame + footer */
+  main[data-device-mode="phone"] .chrome-tab-frame {
+    padding: 3px !important;
+    gap: 3px !important;
+  }
+  main[data-device-mode="phone"] .menu-modal-container > .chrome-tab-frame + div {
+    padding-top: 2px !important;
+    gap: 4px !important;
+    border-top-width: 1px !important;
+  }
+  main[data-device-mode="phone"] .menu-modal-container > .chrome-tab-frame + div .game-btn {
+    min-height: 28px !important;
+    padding: 3px 10px !important;
+    font-size: 9px !important;
+    line-height: 1.1 !important;
+  }
+
+  /* ===== WORLDS TAB ===== */
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#biome-details-card) {
+    padding: 3px 4px !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 2px !important;
+  }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#biome-details-card) > div:nth-child(1) {
+    gap: 1px !important;
+    margin-bottom: 0 !important;
+  }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#biome-details-card) > div:nth-child(1) > div:first-child > span:first-child { font-size: 7.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #world-page-theme-badge { font-size: 7px !important; padding: 0 4px !important; line-height: 1.25 !important; }
+  main[data-device-mode="phone"] .biome-page-btn { min-height: 18px !important; padding: 1px 4px !important; font-size: 7px !important; gap: 2px !important; line-height: 1.1 !important; border-width: 1px !important; }
+  main[data-device-mode="phone"] .biome-page-btn .biome-page-threat { font-size: 6px !important; padding: 0 2px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#biome-details-card) > div.grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 3px !important;
+  }
+  main[data-device-mode="phone"] .biome-card-btn { min-height: 0 !important; padding: 2px 3px !important; gap: 1px !important; font-size: 8px !important; line-height: 1.15 !important; border-width: 2px !important; }
+  main[data-device-mode="phone"] .biome-art-frame { display: none !important; }
+  main[data-device-mode="phone"] .biome-card-btn > div:first-child,
+  main[data-device-mode="phone"] .biome-card-btn > span:last-child { font-size: 6.5px !important; }
+  main[data-device-mode="phone"] #biome-details-card { margin: 0 !important; padding: 2px 4px 2px 5px !important; gap: 1px !important; font-size: 7.5px !important; }
+  main[data-device-mode="phone"] #biome-details-card > div:first-child { padding-bottom: 1px !important; gap: 1px 4px !important; }
+  main[data-device-mode="phone"] #biome-details-card > div:first-child span { font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #biome-details-card > div:first-child > div > span.font-bold { font-size: 8px !important; }
+  main[data-device-mode="phone"] #biome-details-desc { font-size: 7.5px !important; line-height: 1.22 !important; margin: 1px 0 !important; }
+  main[data-device-mode="phone"] #biome-details-card > div.grid { gap: 2px !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  main[data-device-mode="phone"] #biome-details-card > div.grid > p { font-size: 7px !important; line-height: 1.2 !important; padding: 1px 3px !important; border-width: 1px !important; }
+
+  /* ===== STYLE (CUSTOMIZE) TAB ===== */
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) { padding: 3px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(1) { gap: 2px !important; padding-bottom: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #btn-part-cycle { min-height: 26px !important; padding: 2px 6px !important; font-size: 8.5px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(1) > div:last-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(1) > div:last-child .game-btn { min-height: 26px !important; padding: 2px 5px !important; font-size: 7.5px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(2) { font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(3) { gap: 2px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(3) .game-btn { min-height: 20px !important; padding: 1px 5px !important; font-size: 7px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(4) { gap: 3px !important; }
+  main[data-device-mode="phone"] #btn-option-prev, main[data-device-mode="phone"] #btn-option-next { width: 30px !important; min-height: 32px !important; font-size: 12px !important; padding: 0 !important; }
+  main[data-device-mode="phone"] #cosmetic-option-card { padding: 2px 5px !important; min-height: 32px !important; }
+  main[data-device-mode="phone"] #cosmetic-option-card > div { gap: 5px !important; }
+  main[data-device-mode="phone"] #cosmetic-option-card > div > span:first-child { width: 18px !important; height: 18px !important; }
+  main[data-device-mode="phone"] #cosmetic-option-name { font-size: 9px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #cosmetic-option-card div[class*="text-[9px]"] { font-size: 7px !important; margin-top: 0 !important; }
+  main[data-device-mode="phone"] #cosmetic-option-card > span:last-child { font-size: 7px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(5) { gap: 3px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(#btn-part-cycle) > div:nth-child(5) .game-btn { min-height: 28px !important; padding: 2px 8px !important; font-size: 9px !important; line-height: 1.1 !important; }
+
+  /* ===== UPGRADES (SHOP) TAB ===== */
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(.shop-grid) { gap: 2px !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(.shop-grid) > div:first-child { padding: 2px 5px !important; gap: 2px 6px !important; flex-wrap: nowrap !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(.shop-grid) > div:first-child > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #main-menu-tabpanel > div:has(.shop-grid) > div:first-child > div > div:last-child { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #shop-coin-badge { font-size: 8px !important; padding: 1px 5px !important; }
+  main[data-device-mode="phone"] .shop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] .upgrade-card { padding: 1px 3px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] .upgrade-card > div { gap: 3px !important; }
+  main[data-device-mode="phone"] .upgrade-icon-frame { width: 22px !important; height: 22px !important; }
+  main[data-device-mode="phone"] .upgrade-icon-frame svg { width: 14px !important; height: 14px !important; }
+  main[data-device-mode="phone"] .upgrade-title { font-size: 7.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] .upgrade-card div[class*="gap-1.5"] span[class*="text-[9px]"] { font-size: 6.5px !important; }
+  main[data-device-mode="phone"] .upgrade-card div[class*="text-[8px]"] { font-size: 6.5px !important; line-height: 1.15 !important; margin-top: 0 !important; }
+  main[data-device-mode="phone"] .upgrade-card button { min-width: 0 !important; min-height: 22px !important; padding: 2px 4px !important; font-size: 7px !important; line-height: 1.1 !important; white-space: nowrap; }
+
+  /* ===== MAGIC PETS TAB ===== */
+  main[data-device-mode="phone"] #pets-panel { gap: 2px !important; }
+  main[data-device-mode="phone"] #pets-panel > div:first-child { padding: 2px 5px !important; gap: 0 !important; }
+  main[data-device-mode="phone"] #pets-panel > div:first-child div[class*="text-xs"] { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #pets-coin-badge { font-size: 8px !important; }
+  main[data-device-mode="phone"] #pets-panel > div:first-child > div:last-child { font-size: 7px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #pets-panel > div.grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #pets-panel > div.grid > div { padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #pets-panel > div.grid > div > div:first-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #pets-panel > div.grid > div > div:first-child > div { gap: 3px !important; min-width: 0; }
+  main[data-device-mode="phone"] #pets-panel > div.grid > div > div:first-child span[class*="text-[11px]"] { font-size: 7.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] [id^="pet-rank-"] { font-size: 6px !important; padding: 0 2px !important; border-width: 1px !important; line-height: 1.25 !important; }
+  main[data-device-mode="phone"] #pets-panel div[class*="text-amber-200"] { font-size: 7px !important; min-height: 0 !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #pets-panel div[class*="text-slate-300"] { font-size: 6.5px !important; min-height: 0 !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #pets-panel .game-btn { min-height: 22px !important; padding: 2px 4px !important; font-size: 7px !important; line-height: 1.1 !important; }
+
+  /* ===== CONTROLS TAB ===== */
+  main[data-device-mode="phone"] #controls-panel { padding: 3px 4px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #controls-panel > div:nth-child(1) { padding-bottom: 2px !important; gap: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #controls-panel > div:nth-child(1) > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #controls-panel > div:nth-child(1) > div > div:last-child { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #btn-reset-keybinds { min-height: 24px !important; padding: 2px 6px !important; font-size: 7.5px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] .controls-mobile-card { padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #controls-panel > .controls-mobile-card:first-of-type { flex-direction: row !important; align-items: center !important; flex-wrap: wrap !important; gap: 2px 6px !important; }
+  main[data-device-mode="phone"] #controls-panel > .controls-mobile-card:first-of-type > div { flex-wrap: nowrap !important; gap: 4px !important; }
+  main[data-device-mode="phone"] #controls-panel > .controls-mobile-card:first-of-type > div:last-child { gap: 2px !important; }
+  main[data-device-mode="phone"] .controls-mobile-card > div:first-child { font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #device-mode-detected-badge { font-size: 6.5px !important; padding: 0 3px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] .controls-opt-btn { min-height: 22px !important; padding: 1px 5px !important; font-size: 7px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #phone-controls-section { gap: 2px !important; padding-top: 0 !important; }
+  main[data-device-mode="phone"] #phone-controls-section > div:first-child { font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #phone-controls-section > div.grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #phone-controls-section .controls-mobile-card > div:last-child { gap: 2px !important; }
+
+  /* ===== MULTIPLAYER TAB ===== */
+  main[data-device-mode="phone"] #multiplayer-panel { display: grid !important; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) !important; gap: 3px 5px !important; padding: 3px 4px !important; align-content: start; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(1) { grid-column: 1 / -1; padding-bottom: 2px !important; gap: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(1) span[class*="text-xs"] { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #mp-version-badge, main[data-device-mode="phone"] #mp-player-count-badge { font-size: 6.5px !important; padding: 0 3px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(1) div[class*="text-[9px]"] { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #mp-status-badge { font-size: 7px !important; padding: 1px 4px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(2) { grid-column: 1; gap: 2px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(2) .game-btn { min-height: 26px !important; padding: 2px 4px !important; font-size: 8px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(3) { grid-column: 1; grid-template-columns: minmax(0, 1fr) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(3) > label, main[data-device-mode="phone"] #mp-player-count-selector { padding: 2px 4px !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(3) span[class*="text-[9px]"] { font-size: 6.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #mp-player-name, main[data-device-mode="phone"] #mp-biome-select { padding: 1px 4px !important; font-size: 8px !important; height: 22px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #mp-player-count-selector .game-btn { min-height: 20px !important; padding: 1px 0 !important; font-size: 8px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) { grid-column: 2; grid-row: 2 / span 3; padding: 2px 4px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #mp-handshake-status-row { padding-bottom: 1px !important; gap: 1px 4px !important; font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) > div:nth-child(2), main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) > div:nth-child(3) { gap: 2px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) > div:nth-child(2) > div:first-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) span[class*="text-[10px]"] { font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) button { min-height: 22px !important; padding: 1px 5px !important; font-size: 7px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #mp-host-code-output { padding: 2px 4px !important; font-size: 7px !important; line-height: 1.25 !important; height: 44px !important; min-height: 0 !important; overflow: hidden !important; }
+  main[data-device-mode="phone"] #mp-host-return-input { padding: 2px 4px !important; font-size: 7px !important; min-height: 24px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #multiplayer-panel > div:nth-child(4) > div:nth-child(3) > div:last-child { gap: 2px !important; flex-wrap: nowrap !important; }
+
+  /* ===== SPINNER TAB ===== */
+  main[data-device-mode="phone"] #lucky-spinner-panel { padding: 3px 4px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div:nth-child(1) { padding-bottom: 2px !important; gap: 2px !important; border-bottom-width: 1px !important; flex-wrap: nowrap !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div:nth-child(1) > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div:nth-child(1) > div > div:first-child span[class*="text-[10px]"] { font-size: 7px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div:nth-child(1) > div > div:last-child { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div:nth-child(1) > div:last-child { font-size: 8px !important; padding: 1px 5px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div.grid { grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr) !important; gap: 5px !important; align-items: center !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel .pixel-preview-stage { padding: 2px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel .pixel-preview-stage canvas { width: 176px !important; height: 176px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div.grid > div:last-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #btn-spin-wheel { min-height: 28px !important; padding: 4px 6px !important; font-size: 9px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div.grid > div:last-child > div { padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div.grid > div:last-child > div > div:first-child { font-size: 7px !important; padding-bottom: 1px !important; gap: 2px 6px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel > div.grid > div:last-child > div > div[class*="grid-cols-2"] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 1px !important; font-size: 6.5px !important; }
+  main[data-device-mode="phone"] .lucky-odds-row { padding: 0 2px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #lucky-spinner-panel div[class*="leading-relaxed"] { font-size: 6.5px !important; line-height: 1.2 !important; }
+
+  /* ===== STATS TAB ===== */
+  main[data-device-mode="phone"] #stats-panel { padding: 3px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(1) { padding-bottom: 2px !important; gap: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(1) > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(1) > div > div:last-child { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #stats-panel > div.grid:has(.arcade-career-tile) { grid-template-columns: repeat(9, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #stats-panel > div.grid:has(.arcade-career-tile) > div { min-width: 0; }
+  main[data-device-mode="phone"] .arcade-career-tile { padding: 1px 3px !important; font-size: 6px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] .arcade-career-tile > div:first-child { font-size: 6px !important; line-height: 1.2 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main[data-device-mode="phone"] .arcade-career-tile > div:last-child { font-size: 8px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(3) { font-size: 7px !important; padding-bottom: 1px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(3) span { font-size: 6px !important; }
+  main[data-device-mode="phone"] #stats-biome-records { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 1px 2px !important; font-size: 6.5px !important; }
+  main[data-device-mode="phone"] .stats-biome-row { padding: 0 3px !important; gap: 2px !important; font-size: 6.5px !important; line-height: 1.25 !important; }
+  main[data-device-mode="phone"] .stats-biome-row .prh-px-emoji, main[data-device-mode="phone"] .stats-biome-row img { display: none !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(5) { font-size: 7px !important; padding-bottom: 1px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #stats-panel > div:nth-child(5) span { font-size: 6px !important; }
+  main[data-device-mode="phone"] #stats-panel > div.grid:not(:has(.arcade-career-tile)):not(#stats-biome-records) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 1px 2px !important; font-size: 6.5px !important; }
+
+  /* ===== BADGES TAB ===== */
+  main[data-device-mode="phone"] #badges-panel { padding: 3px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #badges-panel > div:nth-child(1) { padding-bottom: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #badges-panel > div:nth-child(1) > div { display: flex !important; align-items: baseline !important; gap: 6px !important; }
+  main[data-device-mode="phone"] #badges-panel > div:nth-child(1) > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #badges-panel > div:nth-child(1) > div > div:last-child { font-size: 7px !important; margin-top: 0 !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 2px !important; max-height: none !important; overflow: visible !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div { padding: 2px 3px !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:first-child { gap: 2px !important; align-items: center !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:first-child > div:first-child { display: none !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:first-child > div:last-child { gap: 0 !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div span[class*="text-[11px]"] { font-size: 6.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div span[class*="text-[7px]"] { font-size: 5.5px !important; padding: 0 2px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div p { font-size: 6px !important; line-height: 1.12 !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:last-child { gap: 2px !important; margin-top: 0 !important; align-items: center; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:last-child > div:first-child { margin: 0; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:last-child > span { line-height: 1 !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:last-child > div:first-child { height: 3px !important; }
+  main[data-device-mode="phone"] #badges-panel > div.grid > div > div:last-child > span { display: none !important; }
+
+  /* ===== MISSIONS TAB ===== */
+  main[data-device-mode="phone"] #daily-missions-panel { display: grid !important; grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr) !important; grid-template-rows: auto auto 1fr !important; gap: 3px 4px !important; padding: 3px 4px !important; align-content: start !important; align-items: start !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel { grid-column: 1; grid-row: 1 / span 3; align-self: start !important; padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) { padding-bottom: 1px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) > div > div:first-child { gap: 3px !important; font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) > div > div:first-child > span:first-child { font-size: 8px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) span[class*="text-xs"] { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) > div > div:first-child > span:last-child { font-size: 6.5px !important; padding: 0 3px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) > div > div:last-child { display: none !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div:nth-child(1) > div:last-child { font-size: 7px !important; padding: 0 4px !important; line-height: 1.35 !important; }
+  main[data-device-mode="phone"] #weekly-goal-event { padding: 1px 4px !important; gap: 2px 5px !important; font-size: 7px !important; line-height: 1.2 !important; align-items: center !important; }
+  main[data-device-mode="phone"] #weekly-goal-event .prh-px-emoji, main[data-device-mode="phone"] #weekly-goal-event img { display: none !important; }
+  main[data-device-mode="phone"] #weekly-goal-event > span:first-child { gap: 0 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div { padding: 1px 4px !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:first-child span:first-child { font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:first-child span:last-child { font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:nth-child(2) { font-size: 6.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:nth-child(3) { gap: 3px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:nth-child(3) > div:first-child { height: 3px !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:nth-child(3) span { font-size: 6.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #weekly-goals-panel > div.grid > div > div:nth-child(4) { display: none !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges { padding-top: 1px !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges > div:first-child { font-size: 6px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges > div:last-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges > div:last-child > div { padding: 1px 3px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges img, main[data-device-mode="phone"] #weekly-goal-badges .prh-px-emoji, main[data-device-mode="phone"] #weekly-goal-badges svg { display: none !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges > div:last-child > div * { font-size: 6.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #weekly-goal-badges > div:last-child > div > div:first-child { display: none !important; }
+  main[data-device-mode="phone"] #daily-login-calendar { grid-column: 2; grid-row: 1; align-self: start !important; padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) { padding-bottom: 1px !important; gap: 2px !important; flex-wrap: nowrap !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) > div > div:first-child { font-size: 8.5px !important; line-height: 1.15 !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) > div > div:first-child > span:first-child { font-size: 8px !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) > div > div:first-child > span:last-child { font-size: 6.5px !important; padding: 0 3px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) > div > div:last-child { display: none !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div:nth-child(1) .game-btn { min-height: 22px !important; padding: 2px 6px !important; font-size: 7.5px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div { display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; align-items: center !important; column-gap: 3px !important; row-gap: 0 !important; padding: 1px 3px !important; text-align: start !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > * { font-size: 6.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:first-child { grid-column: 1 / -1; grid-row: 1; gap: 3px !important; justify-content: flex-start !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:first-child > span:first-child { white-space: nowrap; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:first-child > span:last-child { font-size: 5.5px !important; padding: 0 2px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:nth-child(2) { display: none !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:nth-child(3) { grid-column: 1; grid-row: 2; width: auto !important; min-width: 0; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:nth-child(3) > div:last-child { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:nth-child(4) { grid-column: 2; grid-row: 2; width: auto !important; border-top: 0 !important; padding-top: 0 !important; align-self: center; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div > div:nth-child(4) button { width: auto !important; padding: 1px 4px !important; white-space: nowrap !important; }
+  main[data-device-mode="phone"] #daily-login-calendar > div.grid > div img, main[data-device-mode="phone"] #daily-login-calendar > div.grid > div .prh-px-emoji, main[data-device-mode="phone"] #daily-login-calendar > div.grid > div svg { display: none !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) { grid-column: 2; grid-row: 2; align-self: start !important; padding-bottom: 1px !important; gap: 2px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:first-child > div:first-child { font-size: 8px !important; line-height: 1.15 !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:first-child > div:first-child > span:nth-child(3), main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:first-child > div:first-child > span:nth-child(5) { font-size: 6.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:last-child > div { padding: 0 4px !important; font-size: 6.5px !important; line-height: 1.3 !important; border-width: 1px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:first-child > div:last-child { display: none !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div:not([id]):not(.grid) > div:last-child { font-size: 7px !important; line-height: 1.2 !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid { grid-column: 2; grid-row: 3; align-self: start !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div { padding: 2px 4px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child { gap: 0 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(1) { font-size: 6.5px !important; gap: 2px !important; margin-bottom: 0 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(1) > span { font-size: 6.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(2) { margin-bottom: 0 !important; font-size: 6px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(3) { margin-bottom: 2px !important; font-size: 6.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(4) { gap: 1px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(4) > div:first-child { font-size: 6px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(4) > div:first-child span { font-size: 6px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:first-child > div:nth-child(4) > div:last-child { height: 3px !important; }
+  main[data-device-mode="phone"] #daily-missions-panel > div.grid > div > div:last-child { display: none !important; }
+
+  /* ===== CREDITS TAB ===== */
+  main[data-device-mode="phone"] #credits-panel { padding: 2px 5px !important; min-height: 0 !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(3) { gap: 0 !important; }
+  main[data-device-mode="phone"] #credits-emblem-btn { width: 30px !important; height: 30px !important; }
+  main[data-device-mode="phone"] #credits-emblem-btn > * { max-width: 100% !important; max-height: 100% !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(3) > div:nth-child(2) { font-size: 13px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(3) > div:nth-child(3) { font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(4) { min-height: 8px !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(5) { gap: 2px !important; }
+  main[data-device-mode="phone"] #credits-panel .credits-card { padding: 1px 4px !important; gap: 0 !important; }
+  main[data-device-mode="phone"] #credits-panel .credits-card .prh-px-emoji, main[data-device-mode="phone"] #credits-panel .credits-card img, main[data-device-mode="phone"] #credits-panel .credits-card svg { display: none !important; }
+  main[data-device-mode="phone"] #credits-panel .credits-card span:first-child { font-size: 6px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #credits-panel .credits-card span:last-child { font-size: 8.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(5) > div:nth-child(2) { font-size: 6.5px !important; gap: 4px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #credits-panel > div:nth-child(5) > div:nth-child(2) button { padding: 0 4px !important; }
+  main[data-device-mode="phone"] #credits-panel > p { font-size: 6.5px !important; line-height: 1.2 !important; }
+
+  /* ===== TUTORIAL OVERLAY (all 8 pages, no scroll) ===== */
+  #prh-tutorial-overlay.prh-tut-overlay { padding: 4px !important; }
+  .prh-tut-card { width: 100% !important; max-width: 100% !important; height: 100% !important; max-height: 100% !important; border-width: 2px !important; box-shadow: 0 0 0 2px #020617 !important; }
+  .prh-tut-card::before { height: 3px !important; }
+  .prh-tut-topbar { padding: 4px 6px 3px !important; gap: 4px !important; }
+  .prh-tut-brand { gap: 5px !important; }
+  .prh-tut-logo { width: 20px !important; height: 20px !important; border-width: 1px !important; }
+  .prh-tut-brandline { display: none !important; }
+  .prh-tut-title { font-size: 11px !important; margin: 0 !important; letter-spacing: 0.6px !important; }
+  .prh-tut-topright { flex-wrap: nowrap !important; gap: 4px !important; }
+  .prh-tut-badge { font-size: 6px !important; padding: 1px 4px !important; letter-spacing: 0.3px !important; }
+  .prh-tut-skip { min-height: 24px !important; padding: 2px 6px !important; font-size: 8px !important; }
+  .prh-tut-body { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) !important; gap: 6px !important; padding: 4px 5px !important; align-items: start !important; }
+  .prh-tut-artwrap { padding: 2px 2px 3px !important; border-width: 2px !important; }
+  .prh-tut-art { border-width: 1px !important; }
+  .prh-tut-artcaption { font-size: 6px !important; margin-top: 2px !important; letter-spacing: 0.6px !important; }
+  .prh-tut-kicker { font-size: 6.5px !important; letter-spacing: 0.5px !important; line-height: 1.2 !important; }
+  .prh-tut-heading { font-size: 12px !important; margin: 1px 0 0 !important; letter-spacing: 0.4px !important; line-height: 1.08 !important; }
+  .prh-tut-intro { font-size: 8px !important; line-height: 1.25 !important; margin: 2px 0 2px !important; }
+  .prh-tut-list { gap: 2px !important; }
+  .prh-tut-item { padding: 2px 4px !important; gap: 3px !important; border-width: 1px !important; border-inline-start-width: 3px !important; box-shadow: 1px 1px 0 rgba(2, 6, 23, 0.9) !important; }
+  .prh-tut-icon { width: 13px !important; height: 13px !important; margin-top: 0 !important; }
+  .prh-tut-itemtext { font-size: 7.5px !important; line-height: 1.28 !important; }
+  .prh-tut-keys { gap: 2px !important; margin-inline-end: 3px !important; }
+  .prh-tut-kbd { min-width: 12px !important; padding: 0 3px !important; font-size: 6px !important; border-width: 1px !important; border-bottom-width: 2px !important; }
+  .prh-tut-tip { margin-top: 2px !important; padding: 2px 4px !important; gap: 4px !important; font-size: 7px !important; line-height: 1.28 !important; border-width: 1px !important; box-shadow: 1px 1px 0 #020617 !important; }
+  .prh-tut-tiptag { font-size: 6px !important; padding: 0 3px !important; }
+  .prh-tut-footer { padding: 3px 6px 4px !important; gap: 3px 8px !important; flex-wrap: nowrap !important; }
+  .prh-tut-dots { gap: 4px !important; flex-wrap: nowrap !important; }
+  .prh-tut-dot { width: 10px !important; height: 10px !important; border-width: 1px !important; }
+  .prh-tut-count { font-size: 7px !important; }
+  .prh-tut-actions { gap: 4px !important; }
+  .prh-tut-btn { min-height: 26px !important; padding: 3px 8px !important; font-size: 8px !important; line-height: 1.1 !important; box-shadow: 2px 2px 0 #020617 !important; }
+  .prh-tut-keyhint { display: none !important; }
+  .prh-tut-scrollcue { display: none !important; }
+  .prh-tut-card[dir="rtl"] .prh-tut-itemtext, .prh-tut-card[dir="rtl"] .prh-tut-tip { line-height: 1.5 !important; }
+
+  /* ===== SETTINGS MODAL (2 columns, no scroll) ===== */
+  main[data-device-mode="phone"] #settings-modal { padding: 4px !important; }
+  main[data-device-mode="phone"] #settings-modal-card {
+    max-width: 100% !important; width: 100% !important; max-height: 100% !important;
+    padding: 3px 4px !important; gap: 2px 4px !important; border-width: 2px !important;
+    display: grid !important; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) !important;
+    align-items: start !important; overflow: hidden !important;
+  }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(1) { grid-column: 1 / -1; padding-bottom: 2px !important; gap: 4px !important; border-bottom-width: 1px !important; }
+  main[data-device-mode="phone"] #settings-modal-card #settings-modal-title { font-size: 9px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #btn-close-settings { min-height: 24px !important; padding: 2px 6px !important; font-size: 8px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div.pixel-box { padding: 2px 4px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) { grid-column: 1; grid-row: 2 / span 2; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) > div { gap: 3px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) > div > span { font-size: 8px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #select-lang { font-size: 8px !important; padding: 1px 4px !important; height: 24px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) button { min-height: 24px !important; padding: 2px 6px !important; font-size: 8px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) > div:nth-child(3) > div { gap: 2px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) > div:nth-child(4) { margin-top: 0 !important; gap: 1px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) > div:nth-child(4) label { font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(2) input[type="range"] { height: 12px !important; margin: 0 !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(3) { grid-column: 2; grid-row: 2; display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 2px 4px !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(3) > div:first-child { grid-column: 1 / -1; font-size: 7.5px !important; padding-bottom: 1px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #settings-modal-card .settings-hud-toggle { width: auto !important; min-height: 22px !important; padding: 1px 4px !important; font-size: 7.5px !important; line-height: 1.15 !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #settings-modal-card .settings-hud-toggle span:first-child { font-size: 7.5px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #settings-modal-card .settings-hud-toggle span:last-child { font-size: 6px !important; padding: 0 2px !important; line-height: 1.3 !important; }
+  main[data-device-mode="phone"] #settings-modal-card > div:nth-child(4) { grid-column: 2; grid-row: 3; }
+  main[data-device-mode="phone"] #btn-reset-progress { min-height: 24px !important; padding: 2px 6px !important; font-size: 7.5px !important; line-height: 1.1 !important; }
+
+  /* ===== IN-GAME HUD (compact top bar in landscape) ===== */
+  main[data-device-mode="phone"] #canvas-top-hud { padding: 2px 4px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #canvas-top-hud > div:first-child { gap: 2px !important; max-width: 62% !important; }
+  main[data-device-mode="phone"] #canvas-top-hud > div:first-child > div { gap: 2px !important; }
+  main[data-device-mode="phone"] #canvas-top-hud > div:last-child { gap: 2px !important; max-width: 38% !important; }
+  main[data-device-mode="phone"] #canvas-top-hud > div:last-child > div:first-child { gap: 2px !important; }
+  main[data-device-mode="phone"] #canvas-top-hud .game-hud-panel { padding: 1px 4px !important; font-size: 7.5px !important; line-height: 1.15 !important; border-width: 1px !important; }
+  main[data-device-mode="phone"] #canvas-top-hud .game-hud-panel span:not(.prh-px-emoji) { font-size: 7.5px !important; }
+  main[data-device-mode="phone"] #btn-hud-pause, main[data-device-mode="phone"] #btn-hud-settings, main[data-device-mode="phone"] #btn-open-menu { min-height: 24px !important; padding: 2px 5px !important; font-size: 7.5px !important; line-height: 1.1 !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #btn-open-menu { min-width: 0 !important; }
+  main[data-device-mode="phone"] #mobile-touch-controls { bottom: 4px !important; left: 6px !important; right: 6px !important; }
+
+  /* ===== DEATH SCREEN (fits without scrolling) ===== */
+  main[data-device-mode="phone"] #death-page-overlay { padding: 4px !important; }
+  main[data-device-mode="phone"] #death-page-card { max-width: 560px !important; padding: 4px 8px !important; gap: 2px !important; }
+  main[data-device-mode="phone"] #death-page-card > div:nth-child(1) { flex-direction: row !important; gap: 6px !important; }
+  main[data-device-mode="phone"] #death-page-card .pixel-preview-stage { width: 86px !important; height: 58px !important; }
+  main[data-device-mode="phone"] #death-page-card .pixel-preview-stage canvas { width: 100% !important; height: 100% !important; }
+  main[data-device-mode="phone"] #death-page-pose-badge { font-size: 6.5px !important; padding: 1px 4px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #death-page-badge { font-size: 11px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #death-page-message { font-size: 8px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #death-page-ticker { padding-top: 0 !important; padding-bottom: 0 !important; }
+  main[data-device-mode="phone"] #death-page-ticker * { font-size: 7px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #death-page-tip-box { padding: 2px 5px !important; font-size: 7.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #death-page-tip-box > div { margin-top: 0 !important; font-size: 6.5px !important; line-height: 1.2 !important; }
+  main[data-device-mode="phone"] #death-page-card > div[class*="grid-cols-3"] { padding-top: 2px !important; gap: 3px !important; }
+  main[data-device-mode="phone"] #death-page-card > div[class*="grid-cols-3"] > div { padding: 1px 4px !important; }
+  main[data-device-mode="phone"] #death-page-card > div[class*="grid-cols-3"] > div > div:first-child { font-size: 6px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #death-page-card > div[class*="grid-cols-3"] > div > div:last-child { font-size: 10px !important; line-height: 1.15 !important; }
+  main[data-device-mode="phone"] #btn-death-to-menu { min-height: 26px !important; padding: 3px 10px !important; font-size: 8.5px !important; line-height: 1.1 !important; margin-top: 0 !important; }
+}
