@@ -14,6 +14,18 @@
 //   - Boss Run fire bomb: the T-Rex rears back, charges fire in its throat, then spits a fireball
 //     that arcs onto the runner (curved flame tail, landing reticle, impact blast).
 //   - Boss Run reward: the first boss kill pays 5000 coins, every kill after that pays 500.
+//   - Dash: a held (auto-repeating) dash key does not dash again and again: one press = one dash.
+//     A pending dash buffer is also cleared when the window loses focus or is hidden.
+//   - Phone controls: JUMP is on the left and DASH above DUCK on the right by default, so the
+//     chasing T-Rex at the bottom left is not hidden behind the DASH button. The button position
+//     is chosen in Settings > Controls with four options: JUMP left + DUCK/DASH right (default),
+//     DUCK/DASH left + JUMP right, all buttons right, all buttons left. Saved phone options from
+//     the old default move to the new default once; a saved choice is kept.
+//   - Runner position: the runner stands at one third of the screen width, clear of the bottom
+//     corner touch buttons. Virtual Reality (Backwards) mirrors the screen, so there the runner
+//     stands one third from the right edge (it also keeps two thirds of the screen to react).
+//   - Virtual Reality (Backwards): the day/night cycle runs at the same speed as a normal run,
+//     only backwards (before, it was about 34 times faster).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1505,6 +1517,169 @@ add(
 `      if (this.beeChase.active && this.beeChase.hits > 0) {
         drawChasingSwarmBee(this.renderer, effRunnerX, this.groundY, this.jumpY, this.beeChase, visualPhase * (1 + Math.max(0, Math.min(1.2, (this.lastSpeedScale || 1) - 1)) * 0.9));
       }`
+);
+
+// ---- Dash: one press = one dash; holding the key (browser key repeat) must not dash again --
+add(
+  "v6-dash-key-repeat",
+`        } else if (boundAction === "dash") {
+          e.preventDefault();
+          engine.triggerDash();`,
+`        } else if (boundAction === "dash") {
+          e.preventDefault();
+          // One press = one dash. A held key makes the browser send repeated keydown events
+          // (e.repeat); those must not start or buffer another dash.
+          if (!e.repeat) {
+            engine.triggerDash();
+          }`
+);
+add(
+  "v6-dash-buffer-clear-on-blur",
+`    clearHeldInputs() {
+      this.jumpHeld = false;
+      if (this.isDucking) {`,
+`    clearHeldInputs() {
+      this.jumpHeld = false;
+      this.dashBufferTimer = 0;
+      if (this.isDucking) {`
+);
+
+// ---- Phone controls: 4 button positions (Settings > Controls) --------------------------------
+// "jump-left": JUMP bottom-left, DASH above DUCK bottom-right (default; the chasing T-Rex is at
+// the bottom left). "dash-left": DASH above DUCK bottom-left, JUMP bottom-right. "all-right":
+// DASH/DUCK column and JUMP together on the right. "all-left": the same on the left.
+add(
+  "v6-phone-hands-default",
+`  var DEFAULT_MOBILE_CONTROL_PREFS = {
+    deviceMode: "auto",
+    touchMode: "both",
+    buttonSize: "medium",
+    swapHands: false
+  };`,
+`  var DEFAULT_MOBILE_CONTROL_PREFS = {
+    deviceMode: "auto",
+    touchMode: "both",
+    buttonSize: "medium",
+    // Touch button positions on a phone: "jump-left" (JUMP bottom-left, DASH above DUCK bottom-right),
+    // "dash-left" (DASH above DUCK bottom-left, JUMP bottom-right), "all-right" (every button on the
+    // right side), "all-left" (every button on the left side). swapHands stays true for "jump-left".
+    buttonLayout: "jump-left",
+    swapHands: true
+  };`
+);
+add(
+  "v6-phone-hands-migrate",
+`      const parsed = JSON.parse(raw);
+      return {
+        deviceMode: parsed.deviceMode === "auto" || parsed.deviceMode === "phone" || parsed.deviceMode === "pc" ? parsed.deviceMode : "auto",
+        touchMode: parsed.touchMode === "buttons" || parsed.touchMode === "swipes" || parsed.touchMode === "both" ? parsed.touchMode : "both",
+        buttonSize: parsed.buttonSize === "compact" || parsed.buttonSize === "large" || parsed.buttonSize === "medium" ? parsed.buttonSize : "medium",
+        swapHands: Boolean(parsed.swapHands)
+      };
+    } catch {
+      return { ...DEFAULT_MOBILE_CONTROL_PREFS };
+    }
+  }
+  function saveMobileControlPrefs(prefs) {
+    safeStorageSet(MOBILE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  }`,
+`      const parsed = JSON.parse(raw);
+      // Touch button positions: jump-left (default), dash-left, all-right, all-left.
+      // Old saves only have swapHands. A saved "dash-left" choice (swapHands false, saved after the
+      // prhHands2 marker) stays; anything older moves to the new default (jump-left) once.
+      const layout = parsed.buttonLayout === "jump-left" || parsed.buttonLayout === "dash-left" || parsed.buttonLayout === "all-right" || parsed.buttonLayout === "all-left" ? parsed.buttonLayout : parsed.prhHands2 === true && parsed.swapHands === false ? "dash-left" : "jump-left";
+      return {
+        deviceMode: parsed.deviceMode === "auto" || parsed.deviceMode === "phone" || parsed.deviceMode === "pc" ? parsed.deviceMode : "auto",
+        touchMode: parsed.touchMode === "buttons" || parsed.touchMode === "swipes" || parsed.touchMode === "both" ? parsed.touchMode : "both",
+        buttonSize: parsed.buttonSize === "compact" || parsed.buttonSize === "large" || parsed.buttonSize === "medium" ? parsed.buttonSize : "medium",
+        buttonLayout: layout,
+        // Kept for anything that still reads it: true = JUMP on the left ("jump-left").
+        swapHands: layout === "jump-left"
+      };
+    } catch {
+      return { ...DEFAULT_MOBILE_CONTROL_PREFS };
+    }
+  }
+  function saveMobileControlPrefs(prefs) {
+    // prhHands2 marks a save made after the JUMP-left default: an older build that reads this save
+    // keeps swapHands as the player's own choice instead of moving it to the default again.
+    safeStorageSet(MOBILE_PREFS_STORAGE_KEY, JSON.stringify({ ...prefs, prhHands2: true }));
+  }`
+);
+add(
+  "v6-phone-layout-attr",
+`                    "data-swap-hands": mobilePrefs.swapHands ? "true" : "false",
+                    "data-button-size": mobilePrefs.buttonSize,`,
+`                    "data-swap-hands": mobilePrefs.swapHands ? "true" : "false",
+                    "data-button-layout": mobilePrefs.buttonLayout,
+                    "data-button-size": mobilePrefs.buttonSize,`
+);
+add(
+  "v6-phone-layout-options",
+`                                              { swap: false, id: "standard", label: ui.phoneHandsStandard },
+                                              { swap: true, id: "swapped", label: ui.phoneHandsSwapped }
+                                            ].map((opt) => {
+                                              const active = mobilePrefs.swapHands === opt.swap;`,
+`                                              { id: "jump-left", label: ui.phoneHandsSwapped },
+                                              { id: "dash-left", label: ui.phoneHandsStandard },
+                                              { id: "all-right", label: ui.phoneHandsAllRight },
+                                              { id: "all-left", label: ui.phoneHandsAllLeft }
+                                            ].map((opt) => {
+                                              const active = mobilePrefs.buttonLayout === opt.id;`
+);
+add(
+  "v6-phone-layout-option-click",
+`                                                      const next = { ...prev, swapHands: opt.swap };`,
+`                                                      const next = { ...prev, buttonLayout: opt.id, swapHands: opt.id === "jump-left" };`
+);
+// Labels for the button position card: title "BUTTON POSITION" plus two more options, in all languages.
+// Old label text and the existing Standard/Swapped lines are taken from the base source so they stay exact.
+let handsLangIdx = 0;
+for (const [oldLabel, label, allRight, allLeft] of [
+  ["HAND SIDE", "BUTTON POSITION", "ALL BUTTONS RIGHT", "ALL BUTTONS LEFT"],
+  ["\\u5DE6\\u53F3\\u624B\\u5E03\\u5C40", "\u6309\u94AE\u4F4D\u7F6E", "\u5168\u90E8\u6309\u94AE\u5728\u53F3", "\u5168\u90E8\u6309\u94AE\u5728\u5DE6"],
+  ["LADO DE MANOS", "POSICI\u00D3N DE BOTONES", "TODOS LOS BOTONES A LA DERECHA", "TODOS LOS BOTONES A LA IZQUIERDA"],
+  ["C\\xD4T\\xC9 DES MAINS", "POSITION DES BOUTONS", "TOUS LES BOUTONS \u00C0 DROITE", "TOUS LES BOUTONS \u00C0 GAUCHE"],
+  ["\\u062A\\u0648\\u0632\\u064A\\u0639 \\u0627\\u0644\\u064A\\u062F\\u064A\\u0646", "\u0645\u0648\u0636\u0639 \u0627\u0644\u0623\u0632\u0631\u0627\u0631", "\u0643\u0644 \u0627\u0644\u0623\u0632\u0631\u0627\u0631 \u0639\u0644\u0649 \u0627\u0644\u064A\u0645\u064A\u0646", "\u0643\u0644 \u0627\u0644\u0623\u0632\u0631\u0627\u0631 \u0639\u0644\u0649 \u0627\u0644\u064A\u0633\u0627\u0631"],
+]) {
+  const start = '      phoneSwapHandsLabel: "' + oldLabel + '",';
+  if (SRC.split(start).length - 1 !== 1) throw new Error("i18n phone label anchor != 1: " + oldLabel);
+  const at = SRC.indexOf(start);
+  const endAt = SRC.indexOf("\n      phoneButtonSizeLabel:", at);
+  const oldBlock = SRC.slice(at, endAt);
+  const lines = oldBlock.split("\n");
+  if (lines.length !== 3 || !lines[1].includes("phoneHandsStandard:") || !lines[2].includes("phoneHandsSwapped:")) throw new Error("i18n phone block shape: " + oldLabel);
+  const newBlock = [
+    '      phoneSwapHandsLabel: "' + escU(label) + '",',
+    lines[1],
+    lines[2],
+    '      phoneHandsAllRight: "' + escU(allRight) + '",',
+    '      phoneHandsAllLeft: "' + escU(allLeft) + '",',
+  ].join("\n");
+  add("v6-phone-layout-i18n-" + (++handsLangIdx), "\n" + oldBlock, "\n" + newBlock);
+}
+
+// ---- Runner at one third of the screen width ------------------------------------------------
+add(
+  "v6-runner-one-third",
+`    const runnerX = Math.max(76, Math.min(148, Math.round(gridW * 0.16)));`,
+`    // The runner stands one third of the way across the screen, clear of the bottom corner touch buttons.
+    // Virtual Reality (Backwards) mirrors the screen, so there the runner appears one third from the right.
+    const runnerX = Math.round(gridW / 3);`
+);
+
+// ---- Virtual Reality (Backwards): same day/night cycle speed as a normal run ------------------
+add(
+  "v6-vr-backwards-day-speed",
+`  function getDayUnitsPerSecond(mode) {
+    const base = mode === "vrBackwards" ? 0.095 * DAY_UNITS_PER_DAY : 0.045 / DAY_UNITS_PER_DAY;
+    return base * DAY_SPEED_MULT * (mode === "vrBackwards" ? -1 : 1);
+  }`,
+`  function getDayUnitsPerSecond(mode) {
+    // Virtual Reality (Backwards) runs the day/night clock at the same speed as a normal run, only backwards.
+    const base = 0.045 / DAY_UNITS_PER_DAY;
+    return base * DAY_SPEED_MULT * (mode === "vrBackwards" ? -1 : 1);
+  }`
 );
 
 // ---- validate + write ------------------------------------------------------------

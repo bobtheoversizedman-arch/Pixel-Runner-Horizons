@@ -390,5 +390,75 @@ export const V6_PATCHES = [
     "name": "v6-bee-chase-run-animation",
     "old": "      if (this.beeChase.active && this.beeChase.hits > 0) {\n        drawChasingSwarmBee(this.renderer, effRunnerX, this.groundY, this.jumpY, this.beeChase, visualPhase);\n      }",
     "new": "      if (this.beeChase.active && this.beeChase.hits > 0) {\n        drawChasingSwarmBee(this.renderer, effRunnerX, this.groundY, this.jumpY, this.beeChase, visualPhase * (1 + Math.max(0, Math.min(1.2, (this.lastSpeedScale || 1) - 1)) * 0.9));\n      }"
+  },
+  {
+    "name": "v6-dash-key-repeat",
+    "old": "        } else if (boundAction === \"dash\") {\n          e.preventDefault();\n          engine.triggerDash();",
+    "new": "        } else if (boundAction === \"dash\") {\n          e.preventDefault();\n          // One press = one dash. A held key makes the browser send repeated keydown events\n          // (e.repeat); those must not start or buffer another dash.\n          if (!e.repeat) {\n            engine.triggerDash();\n          }"
+  },
+  {
+    "name": "v6-dash-buffer-clear-on-blur",
+    "old": "    clearHeldInputs() {\n      this.jumpHeld = false;\n      if (this.isDucking) {",
+    "new": "    clearHeldInputs() {\n      this.jumpHeld = false;\n      this.dashBufferTimer = 0;\n      if (this.isDucking) {"
+  },
+  {
+    "name": "v6-phone-hands-default",
+    "old": "  var DEFAULT_MOBILE_CONTROL_PREFS = {\n    deviceMode: \"auto\",\n    touchMode: \"both\",\n    buttonSize: \"medium\",\n    swapHands: false\n  };",
+    "new": "  var DEFAULT_MOBILE_CONTROL_PREFS = {\n    deviceMode: \"auto\",\n    touchMode: \"both\",\n    buttonSize: \"medium\",\n    // Touch button positions on a phone: \"jump-left\" (JUMP bottom-left, DASH above DUCK bottom-right),\n    // \"dash-left\" (DASH above DUCK bottom-left, JUMP bottom-right), \"all-right\" (every button on the\n    // right side), \"all-left\" (every button on the left side). swapHands stays true for \"jump-left\".\n    buttonLayout: \"jump-left\",\n    swapHands: true\n  };"
+  },
+  {
+    "name": "v6-phone-hands-migrate",
+    "old": "      const parsed = JSON.parse(raw);\n      return {\n        deviceMode: parsed.deviceMode === \"auto\" || parsed.deviceMode === \"phone\" || parsed.deviceMode === \"pc\" ? parsed.deviceMode : \"auto\",\n        touchMode: parsed.touchMode === \"buttons\" || parsed.touchMode === \"swipes\" || parsed.touchMode === \"both\" ? parsed.touchMode : \"both\",\n        buttonSize: parsed.buttonSize === \"compact\" || parsed.buttonSize === \"large\" || parsed.buttonSize === \"medium\" ? parsed.buttonSize : \"medium\",\n        swapHands: Boolean(parsed.swapHands)\n      };\n    } catch {\n      return { ...DEFAULT_MOBILE_CONTROL_PREFS };\n    }\n  }\n  function saveMobileControlPrefs(prefs) {\n    safeStorageSet(MOBILE_PREFS_STORAGE_KEY, JSON.stringify(prefs));\n  }",
+    "new": "      const parsed = JSON.parse(raw);\n      // Touch button positions: jump-left (default), dash-left, all-right, all-left.\n      // Old saves only have swapHands. A saved \"dash-left\" choice (swapHands false, saved after the\n      // prhHands2 marker) stays; anything older moves to the new default (jump-left) once.\n      const layout = parsed.buttonLayout === \"jump-left\" || parsed.buttonLayout === \"dash-left\" || parsed.buttonLayout === \"all-right\" || parsed.buttonLayout === \"all-left\" ? parsed.buttonLayout : parsed.prhHands2 === true && parsed.swapHands === false ? \"dash-left\" : \"jump-left\";\n      return {\n        deviceMode: parsed.deviceMode === \"auto\" || parsed.deviceMode === \"phone\" || parsed.deviceMode === \"pc\" ? parsed.deviceMode : \"auto\",\n        touchMode: parsed.touchMode === \"buttons\" || parsed.touchMode === \"swipes\" || parsed.touchMode === \"both\" ? parsed.touchMode : \"both\",\n        buttonSize: parsed.buttonSize === \"compact\" || parsed.buttonSize === \"large\" || parsed.buttonSize === \"medium\" ? parsed.buttonSize : \"medium\",\n        buttonLayout: layout,\n        // Kept for anything that still reads it: true = JUMP on the left (\"jump-left\").\n        swapHands: layout === \"jump-left\"\n      };\n    } catch {\n      return { ...DEFAULT_MOBILE_CONTROL_PREFS };\n    }\n  }\n  function saveMobileControlPrefs(prefs) {\n    // prhHands2 marks a save made after the JUMP-left default: an older build that reads this save\n    // keeps swapHands as the player's own choice instead of moving it to the default again.\n    safeStorageSet(MOBILE_PREFS_STORAGE_KEY, JSON.stringify({ ...prefs, prhHands2: true }));\n  }"
+  },
+  {
+    "name": "v6-phone-layout-attr",
+    "old": "                    \"data-swap-hands\": mobilePrefs.swapHands ? \"true\" : \"false\",\n                    \"data-button-size\": mobilePrefs.buttonSize,",
+    "new": "                    \"data-swap-hands\": mobilePrefs.swapHands ? \"true\" : \"false\",\n                    \"data-button-layout\": mobilePrefs.buttonLayout,\n                    \"data-button-size\": mobilePrefs.buttonSize,"
+  },
+  {
+    "name": "v6-phone-layout-options",
+    "old": "                                              { swap: false, id: \"standard\", label: ui.phoneHandsStandard },\n                                              { swap: true, id: \"swapped\", label: ui.phoneHandsSwapped }\n                                            ].map((opt) => {\n                                              const active = mobilePrefs.swapHands === opt.swap;",
+    "new": "                                              { id: \"jump-left\", label: ui.phoneHandsSwapped },\n                                              { id: \"dash-left\", label: ui.phoneHandsStandard },\n                                              { id: \"all-right\", label: ui.phoneHandsAllRight },\n                                              { id: \"all-left\", label: ui.phoneHandsAllLeft }\n                                            ].map((opt) => {\n                                              const active = mobilePrefs.buttonLayout === opt.id;"
+  },
+  {
+    "name": "v6-phone-layout-option-click",
+    "old": "                                                      const next = { ...prev, swapHands: opt.swap };",
+    "new": "                                                      const next = { ...prev, buttonLayout: opt.id, swapHands: opt.id === \"jump-left\" };"
+  },
+  {
+    "name": "v6-phone-layout-i18n-1",
+    "old": "\n      phoneSwapHandsLabel: \"HAND SIDE\",\n      phoneHandsStandard: \"DUCK/DASH LEFT \\xB7 JUMP RIGHT\",\n      phoneHandsSwapped: \"JUMP LEFT \\xB7 DUCK/DASH RIGHT\",",
+    "new": "\n      phoneSwapHandsLabel: \"BUTTON POSITION\",\n      phoneHandsStandard: \"DUCK/DASH LEFT \\xB7 JUMP RIGHT\",\n      phoneHandsSwapped: \"JUMP LEFT \\xB7 DUCK/DASH RIGHT\",\n      phoneHandsAllRight: \"ALL BUTTONS RIGHT\",\n      phoneHandsAllLeft: \"ALL BUTTONS LEFT\","
+  },
+  {
+    "name": "v6-phone-layout-i18n-2",
+    "old": "\n      phoneSwapHandsLabel: \"\\u5DE6\\u53F3\\u624B\\u5E03\\u5C40\",\n      phoneHandsStandard: \"\\u5DE6\\u8E72/\\u51B2 \\xB7 \\u53F3\\u8DF3\\u8DC3\",\n      phoneHandsSwapped: \"\\u5DE6\\u8DF3\\u8DC3 \\xB7 \\u53F3\\u8E72/\\u51B2\",",
+    "new": "\n      phoneSwapHandsLabel: \"\\u6309\\u94AE\\u4F4D\\u7F6E\",\n      phoneHandsStandard: \"\\u5DE6\\u8E72/\\u51B2 \\xB7 \\u53F3\\u8DF3\\u8DC3\",\n      phoneHandsSwapped: \"\\u5DE6\\u8DF3\\u8DC3 \\xB7 \\u53F3\\u8E72/\\u51B2\",\n      phoneHandsAllRight: \"\\u5168\\u90E8\\u6309\\u94AE\\u5728\\u53F3\",\n      phoneHandsAllLeft: \"\\u5168\\u90E8\\u6309\\u94AE\\u5728\\u5DE6\","
+  },
+  {
+    "name": "v6-phone-layout-i18n-3",
+    "old": "\n      phoneSwapHandsLabel: \"LADO DE MANOS\",\n      phoneHandsStandard: \"AGACHAR/IMP. IZQ \\xB7 SALTO DER\",\n      phoneHandsSwapped: \"SALTO IZQ \\xB7 AGACHAR/IMP. DER\",",
+    "new": "\n      phoneSwapHandsLabel: \"POSICI\\u00D3N DE BOTONES\",\n      phoneHandsStandard: \"AGACHAR/IMP. IZQ \\xB7 SALTO DER\",\n      phoneHandsSwapped: \"SALTO IZQ \\xB7 AGACHAR/IMP. DER\",\n      phoneHandsAllRight: \"TODOS LOS BOTONES A LA DERECHA\",\n      phoneHandsAllLeft: \"TODOS LOS BOTONES A LA IZQUIERDA\","
+  },
+  {
+    "name": "v6-phone-layout-i18n-4",
+    "old": "\n      phoneSwapHandsLabel: \"C\\xD4T\\xC9 DES MAINS\",\n      phoneHandsStandard: \"BAISSER/RUSH GAUCHE \\xB7 SAUT DROITE\",\n      phoneHandsSwapped: \"SAUT GAUCHE \\xB7 BAISSER/RUSH DROITE\",",
+    "new": "\n      phoneSwapHandsLabel: \"POSITION DES BOUTONS\",\n      phoneHandsStandard: \"BAISSER/RUSH GAUCHE \\xB7 SAUT DROITE\",\n      phoneHandsSwapped: \"SAUT GAUCHE \\xB7 BAISSER/RUSH DROITE\",\n      phoneHandsAllRight: \"TOUS LES BOUTONS \\u00C0 DROITE\",\n      phoneHandsAllLeft: \"TOUS LES BOUTONS \\u00C0 GAUCHE\","
+  },
+  {
+    "name": "v6-phone-layout-i18n-5",
+    "old": "\n      phoneSwapHandsLabel: \"\\u062A\\u0648\\u0632\\u064A\\u0639 \\u0627\\u0644\\u064A\\u062F\\u064A\\u0646\",\n      phoneHandsStandard: \"\\u0627\\u0646\\u062D\\u0646\\u0627\\u0621/\\u0627\\u0646\\u062F\\u0641\\u0627\\u0639 \\u064A\\u0633\\u0627\\u0631 \\xB7 \\u0642\\u0641\\u0632 \\u064A\\u0645\\u064A\\u0646\",\n      phoneHandsSwapped: \"\\u0642\\u0641\\u0632 \\u064A\\u0633\\u0627\\u0631 \\xB7 \\u0627\\u0646\\u062D\\u0646\\u0627\\u0621/\\u0627\\u0646\\u062F\\u0641\\u0627\\u0639 \\u064A\\u0645\\u064A\\u0646\",",
+    "new": "\n      phoneSwapHandsLabel: \"\\u0645\\u0648\\u0636\\u0639 \\u0627\\u0644\\u0623\\u0632\\u0631\\u0627\\u0631\",\n      phoneHandsStandard: \"\\u0627\\u0646\\u062D\\u0646\\u0627\\u0621/\\u0627\\u0646\\u062F\\u0641\\u0627\\u0639 \\u064A\\u0633\\u0627\\u0631 \\xB7 \\u0642\\u0641\\u0632 \\u064A\\u0645\\u064A\\u0646\",\n      phoneHandsSwapped: \"\\u0642\\u0641\\u0632 \\u064A\\u0633\\u0627\\u0631 \\xB7 \\u0627\\u0646\\u062D\\u0646\\u0627\\u0621/\\u0627\\u0646\\u062F\\u0641\\u0627\\u0639 \\u064A\\u0645\\u064A\\u0646\",\n      phoneHandsAllRight: \"\\u0643\\u0644 \\u0627\\u0644\\u0623\\u0632\\u0631\\u0627\\u0631 \\u0639\\u0644\\u0649 \\u0627\\u0644\\u064A\\u0645\\u064A\\u0646\",\n      phoneHandsAllLeft: \"\\u0643\\u0644 \\u0627\\u0644\\u0623\\u0632\\u0631\\u0627\\u0631 \\u0639\\u0644\\u0649 \\u0627\\u0644\\u064A\\u0633\\u0627\\u0631\","
+  },
+  {
+    "name": "v6-runner-one-third",
+    "old": "    const runnerX = Math.max(76, Math.min(148, Math.round(gridW * 0.16)));",
+    "new": "    // The runner stands one third of the way across the screen, clear of the bottom corner touch buttons.\n    // Virtual Reality (Backwards) mirrors the screen, so there the runner appears one third from the right.\n    const runnerX = Math.round(gridW / 3);"
+  },
+  {
+    "name": "v6-vr-backwards-day-speed",
+    "old": "  function getDayUnitsPerSecond(mode) {\n    const base = mode === \"vrBackwards\" ? 0.095 * DAY_UNITS_PER_DAY : 0.045 / DAY_UNITS_PER_DAY;\n    return base * DAY_SPEED_MULT * (mode === \"vrBackwards\" ? -1 : 1);\n  }",
+    "new": "  function getDayUnitsPerSecond(mode) {\n    // Virtual Reality (Backwards) runs the day/night clock at the same speed as a normal run, only backwards.\n    const base = 0.045 / DAY_UNITS_PER_DAY;\n    return base * DAY_SPEED_MULT * (mode === \"vrBackwards\" ? -1 : 1);\n  }"
   }
 ];

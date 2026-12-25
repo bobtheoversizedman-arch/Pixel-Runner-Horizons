@@ -1225,3 +1225,37 @@ html, body, #root {
 #mobile-touch-controls > div:first-child > #touch-btn-dash {
   order: -1 !important;
 }
+
+/* ===== 16: Phone default: JUMP on the left, DASH above DUCK on the right =====
+   The chasing T-Rex runs at the bottom left. The DASH/DUCK stack is on the right by default
+   (the Hand side setting can still swap the two groups), so the T-Rex is not hidden behind
+   the DASH button. direction: ltr keeps the physical sides in right-to-left languages. */
+main[data-device-mode="phone"] #mobile-touch-controls {
+  direction: ltr !important;
+}
+
+/* ===== 17: Phone touch button positions (Settings > Controls, four choices) =====
+   jump-left: JUMP bottom-left, DASH above DUCK bottom-right (default).
+   dash-left: DASH above DUCK bottom-left, JUMP bottom-right.
+   all-right: DASH/DUCK column at the right edge, JUMP just left of it.
+   all-left:  DASH/DUCK column at the left edge, JUMP just right of it.
+   The runner stands at one third of the screen (two thirds in mirrored VR Backwards),
+   so none of these layouts covers it. */
+main[data-device-mode="phone"] #mobile-touch-controls[data-button-layout="jump-left"] {
+  flex-direction: row-reverse !important;
+  justify-content: space-between !important;
+}
+main[data-device-mode="phone"] #mobile-touch-controls[data-button-layout="dash-left"] {
+  flex-direction: row !important;
+  justify-content: space-between !important;
+}
+main[data-device-mode="phone"] #mobile-touch-controls[data-button-layout="all-right"] {
+  flex-direction: row-reverse !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+main[data-device-mode="phone"] #mobile-touch-controls[data-button-layout="all-left"] {
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
