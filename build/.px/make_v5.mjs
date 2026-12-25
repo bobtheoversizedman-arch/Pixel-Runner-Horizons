@@ -1,6 +1,6 @@
 // Generates build/v5_patches.mjs from build/.generated/entry.js (205-patch state, after V4).
 // Run after: node build/build.mjs (before adding V5 to build/patches.mjs).
-// It adds the pixel-art "How to Play" tutorial:
+// It adds the "How to Play" tutorial (real game pictures in tutorial-art/ + pixel icons):
 //   - opens by itself on the first visit (no seen flag in storage)
 //   - opens again after RESET PROGRESS (resetAllProgress)
 //   - HOW TO PLAY button in the main menu header
@@ -48,12 +48,31 @@ for (const lang of Object.keys(TUT_TEXT)) {
   }
 }
 
+// Real game pictures: 8 page pictures (same order as the pages) + the runner logo.
+const TUT_IMAGES = {
+  logo: "tutorial-art/runner.png",
+  pages: [
+    "tutorial-art/01-first-run.png",
+    "tutorial-art/02-moves.png",
+    "tutorial-art/03-hazards.png",
+    "tutorial-art/04-meters.png",
+    "tutorial-art/05-upgrades.png",
+    "tutorial-art/06-missions.png",
+    "tutorial-art/07-boss-run.png",
+    "tutorial-art/08-ready.png",
+  ],
+};
+for (const rel of [TUT_IMAGES.logo, ...TUT_IMAGES.pages]) {
+  const file = path.join(root, rel);
+  if (!fs.existsSync(file) || fs.statSync(file).size < 1000) throw new Error("tutorial picture missing or empty: " + rel);
+}
+
 // ---- 2. Build the runtime block -------------------------------------------------
 const runtime = fs.readFileSync(path.join(root, "build/.px/tutorial_runtime.js"), "utf8").trimEnd();
-const dataLine = "  var PRH_TUT_TEXT = " + JSON.stringify(TUT_TEXT) + ";\n  var PRH_TUT_SPRITES = " + JSON.stringify(SP) + ";\n";
+const dataLine = "  var PRH_TUT_TEXT = " + JSON.stringify(TUT_TEXT) + ";\n  var PRH_TUT_SPRITES = " + JSON.stringify(SP) + ";\n  var PRH_TUT_IMAGES = " + JSON.stringify(TUT_IMAGES) + ";\n";
 const BLOCK =
   "\n  // \u2500\u2500 PRH TUTORIAL (v5) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n" +
-  "  // Pixel-art How to Play guide. First visit: prhTutorialBoot opens it from the bottom of this block.\n" +
+  "  // How to Play guide with real game pictures (tutorial-art/). First visit: prhTutorialBoot opens it from the bottom of this block.\n" +
   "  // Reset progress: resetAllProgress calls prhTutorialOpen(\"reset\"). Menu button: btn-open-tutorial.\n" +
   dataLine +
   runtime +

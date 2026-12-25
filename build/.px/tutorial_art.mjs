@@ -1,42 +1,6 @@
-// Custom pixel art for the "How to Play" tutorial (v5).
-// Every sprite is a small palette map. Rows must all have the same width.
-
-const HERO_P = ["#0f172a", "#7c2d12", "#ef4444", "#b91c1c", "#fcd5b5", "#ffffff", "#38bdf8", "#0369a1", "#facc15", "#334155", "#f8fafc", "#f97316"];
-const HERO_L = "KHRrSWBbYGTP";
-const HERO_BODY = [
-  "......KKKKKK....",
-  ".....KRRRRRRK...",
-  "....KRRRRRRRRK..",
-  "....KRRRRRRRRKKK",
-  "....KHHSSSSSKWWK",
-  "....KHHSSSSSKWWK",
-  ".....KSSSSSSSSK.",
-  "......KSSSSSK...",
-  ".......KKKKK....",
-  "....KKBBBBBBKK..",
-  "...KTKBBBBBBKTK.",
-  "...KTKBBBBBBKTK.",
-  "....KKBBBBBBKK..",
-  ".....KGGGGGGK...",
-];
-const HERO_LEGS_RUN1 = [
-  ".....KGGKGGGK...",
-  "....KYYK.KYYK...",
-  "...KYYYK.KYYYK..",
-  "....KKK...KKK...",
-];
-const HERO_LEGS_RUN2 = [
-  ".....KGGKGGGK...",
-  "....KGGK..KGGK..",
-  "...KYYK....KYYK.",
-  "...KKK......KKK.",
-];
-const HERO_LEGS_JUMP = [
-  "....KGGKK.KGGK..",
-  "...KYYYK...KYYYK",
-  "...KKK.......KKK",
-  "................",
-];
+// Custom pixel icons for the "How to Play" tutorial (v5) bullet list.
+// The tutorial pictures themselves are real game captures in tutorial-art/.
+// Every icon is a small palette map. Rows must all have the same width.
 
 function def(p, cols, rows, expectW) {
   const w = expectW || rows[0].length;
@@ -46,37 +10,7 @@ function def(p, cols, rows, expectW) {
   return { p, cols, r: rows };
 }
 
-function makeHero(body, legs) {
-  return def(HERO_L, HERO_P, body.concat(legs));
-}
-
 export const TUT_CUSTOM_SPRITES = {
-  hero_run1: makeHero(HERO_BODY, HERO_LEGS_RUN1),
-  hero_run2: makeHero(HERO_BODY, HERO_LEGS_RUN2),
-  hero_jump: makeHero(HERO_BODY, HERO_LEGS_JUMP),
-  hero_dash: makeHero(
-    HERO_BODY.slice(0, 10).concat([
-      "...KTKBBBBBBBBKK",
-      "...KTKBBBBBBKWWK",
-      "....KKBBBBBBKK..",
-      ".....KGGGGGGK...",
-    ]),
-    HERO_LEGS_RUN2
-  ),
-  hero_duck: def(HERO_L, HERO_P, [
-    "........KKKKKK......",
-    ".......KRRRRRRK.....",
-    "......KRRRRRRRRKKK..",
-    ".KKKKKHHSSSSSSKWWK..",
-    "KTTTTTHHSSSSSSSSSK..",
-    "KKKKKKBBBBBBBBBBK...",
-    "....KBBBBBBBBBBK....",
-    "....KBBKKKKKKBBK....",
-    "....KGGK....KGGK....",
-    "...KYYYK....KYYYK...",
-    "....KKK......KKK....",
-  ]),
-
   ico_flag: def("KY", ["#78350f", "#facc15"], [
     ".......KK.......",
     ".......KYYY.....",

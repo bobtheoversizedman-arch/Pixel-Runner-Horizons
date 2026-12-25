@@ -11,8 +11,10 @@ made from their feedback.
 
 ## 1. What was added
 
-A standalone "How to Play" overlay (`#prh-tutorial-overlay`) with its own pixel-art
-scenes. It does not use React state or the game loop, so it is safe during reset.
+A standalone "How to Play" overlay (`#prh-tutorial-overlay`) with real pictures of
+the game. Every picture was captured from the running game itself (the real
+runner, worlds, HUD, menus and Boss Run) and saved in `tutorial-art/`. It does not
+use React state or the game loop, so it is safe during reset.
 
 - **When it opens**
   - **First visit:** opens by itself after the loading screen, when the main menu is
@@ -24,17 +26,28 @@ scenes. It does not use React state or the game loop, so it is safe during reset
   - Closing (Skip, Esc, or the last page button) sets the seen flag, so a normal reload
     does not show it again.
 - **8 pages:** welcome, moves, hazards, meters, shop, rewards, boss run, recap.
-  Every page has an animated 160x112 logical-pixel canvas scene, a heading, an intro,
+  Every page has a real 960x540 picture of the game, a heading, an intro,
   a bullet list with 16x16 pixel icons and keycaps, and a tip box.
+- **Pictures (real game captures, `tutorial-art/`):**
+  - `01-first-run.png` - real Park run screen with the HUD (3 hearts, ENERGY, WATER).
+  - `02-moves.png` - 2x2 collage of real runner frames: JUMP, DUCK, DASH, RUN.
+  - `03-hazards.png` - real Desert run: runner, cactus cluster, pink fruit, mesas.
+  - `04-meters.png` - real Ocean run screen: HEARTS, ENERGY, WATER and AIR 17S.
+  - `05-upgrades.png` - real Upgrades tab (16 upgrade cards with real prices).
+  - `06-missions.png` - real Missions tab (Daily Rewards day 1-7, Daily Missions).
+  - `07-boss-run.png` - real Boss Run frame: MEGA BOSS banner, 6 HP bar, boss core.
+  - `08-ready.png` - real Park run screen with the runner jumping.
+  - `runner.png` - real runner crop used as the logo in the tutorial top bar.
 - **Controls:** Back / Next buttons, 8 clickable page dots, keyboard arrows, Enter,
   Space, Tab focus trap, Esc to close. ARIA dialog, live region, focus restore.
 - **Languages:** English, Chinese, Spanish, French, Arabic (RTL layout).
 - **Mobile:** single-column layout, larger text and 44 px buttons, plus a
   "SCROLL FOR MORE" cue when the page continues below the fold.
 
-Source files: `build/.px/tutorial_text.mjs`, `build/.px/tutorial_art.mjs`,
+Source files: `build/.px/tutorial_text.mjs`, `build/.px/tutorial_art.mjs` (icons),
 `build/.px/tutorial_runtime.js`, `build/.px/make_v5.mjs` (generates
-`build/v5_patches.mjs`); tutorial CSS is appended to `src/addon.css`.
+`build/v5_patches.mjs`), `tutorial-art/*.png` (real pictures); tutorial CSS is
+appended to `src/addon.css`.
 
 ---
 
@@ -76,7 +89,7 @@ with the "START RUNNING!" button.
 | 5 | Dash limited to "uses energy" (no recharge info) | Cooldown is 1.15 s at level 0 (0.28 s at max); in Boss Run dash costs **0** energy. | "costs 22 energy and needs about 1 second to recharge"; "dash is free here" on page 7. |
 | 6 | "MORE HEARTS AND COIN MULTIPLIER ARE GREAT FIRST BUYS." | Coin Multiplier costs **350**; More Hearts is 80, More Stamina 65, Stamina Saver 75. | Tip: "GREAT FIRST BUYS: STAMINA SAVER (75 COINS) AND MORE HEARTS (80 COINS). COIN MULTIPLIER COSTS 350 COINS." |
 | 7 | "FIRST GOAL: Run 500 meters and collect some coins." | New players died at 70-100 m most often; best scripted run was 435-452 m after many tries. The menu also starts on **Desert (T2)**, not on the easy #01 Park (T1). | "Run 150 meters and collect 10 coins" + tip to pick a T1 world like #01; page 8 tip explains the Desert default and where START RUN is. |
-| 8 | Ground hazards: "rocks, spikes, carts, wire"; air: "birds, drones, bombs". | Most deaths were **cacti** (49/78, 60/90), **pigeons/hawks**, Park benches/bins/hydrants, farm animals. Nothing warned "do not jump into a flyer". | Page 3 lists the real hazard examples and says "do not jump into them". Art hint changed from a yellow bird to a crouched hero. |
+| 8 | Ground hazards: "rocks, spikes, carts, wire"; air: "birds, drones, bombs". | Most deaths were **cacti** (49/78, 60/90), **pigeons/hawks**, Park benches/bins/hydrants, farm animals. Nothing warned "do not jump into a flyer". | Page 3 lists the real hazard examples and says "do not jump into them". |
 | 9 | "Boss hit takes 2 hearts", "DUCK to block" bombs | Body hit takes 2 hearts; bombs can be jumped or ducked; core needs 6 hits; reward +5,000. | Clearer wording: "A boss body hit costs 2 hearts!", "LAND on its glowing core to remove 1 HP", "Bring 3 or more hearts". |
 | 10 | "LUCKY SPINNER: Pay 1,000 coins to spin. Win up to 20,000." | It has its own **SPINNER** tab; 6% of spins pay 0 and many pay less than 1,000. | Adds "(SPINNER TAB)" and "some spins pay less than 1,000, so you can lose coins". |
 | 11 | Pickups / food / air / pets wording | Water refills itself underwater; stay upright (not ducking) to pop bubbles; Ripple drops "water or a snack"; pets cost 2,500-20,000. | Page 4 and page 5 updated to match. |
@@ -133,9 +146,10 @@ These were seen by agents but are not part of the tutorial and were left unchang
 
 Build and browser checks on the final build:
 
-- `node build/build.mjs` -> "game.js built: 2.31 MB, 208 patches applied, 87921 source lines";
+- `node build/build.mjs` -> "game.js built: 2.30 MB, 208 patches applied, 87478 source lines";
   `node --check game.js` passes. The generator checks 8 pages and icon names in all
-  5 languages, and the build asserts 8 new tutorial markers in `game.js`.
+  5 languages, and the build asserts the tutorial markers in `game.js` (including `prh-tut-art`,
+  `tutorial-art/01-first-run.png`, `tutorial-art/07-boss-run.png`, `tutorial-art/runner.png`).
 - **First visit (1366x820):** overlay opens by itself, source `first`,
   badge "FIRST TIME HERE!", focus on Next, 8 pages, last button "START RUNNING! ▶".
   All 8 pages fit without scrolling; the new tip and text are shown.
@@ -168,14 +182,42 @@ Not verified after the final text changes:
   them (Boss Run costs 20,000 coins; agents reached at most ~2,500).
 - Multiplayer, other themes, and the game-side items in section 3.3.
 
+### 4.1 Real game pictures (later change)
+
+The tutorial pictures were replaced: the hand-drawn hero scenes are gone. Each page
+now shows a real capture of the running game from `tutorial-art/`.
+
+- The 9 PNGs were composed from real frames captured with Playwright on the local
+  build (Park, Desert, Ocean, Upgrades tab, Missions tab, Boss Run), downloaded from
+  the canvas / full page without editing game content. `02-moves.png` is a 2x2
+  collage of real runner frames (JUMP, DUCK, DASH, RUN). `runner.png` is a real
+  runner crop used as the top-bar logo.
+- Build: `game.js` 2.30 MB, 208 patches applied, `node --check game.js` passes.
+  `grep` for the old fake-hero and scene markers (`hero_run1`, `hero_run2`,
+  `hero_jump`, `hero_duck`, `hero_dash`, `prhTutScene`, `PRH_TUT_SCENES`,
+  `prhTutPaintArt`, `prhTutStartAnim`) in `game.js` gives 0 matches.
+- Browser (Chromium, local server): on all 8 pages `#prh-tut-art` is an `<img>`
+  with `naturalWidth 960`, `naturalHeight 540`, `complete`, and the expected file
+  (`01-first-run.png` ... `08-ready.png`); the caption matches the page; the logo is
+  an `<img>` with `naturalWidth 128`, shown at 34x34. All `tutorial-art/` requests
+  returned 200. No console or page errors on desktop, Arabic (RTL) pages 1-2, or
+  mobile page 1, 2 and 5. Mobile 390x844: `scrollWidth == innerWidth` (390).
+- Screenshots of the 8 desktop pages, Arabic page 1-2 and mobile pages 1, 2, 5:
+  `out/v4-p1.png` ... `out/v4-p8.png`, `out/v4-ar-p1.png`, `out/v4-ar-p2.png`,
+  `out/v4-m-p1.png`, `out/v4-m-p2.png`, `out/v4-m-p5.png` (untracked).
+- Not repeated after the picture swap: the full 5-agent play test, the other
+  languages, and the reset/navigation checks. The page text, controls, reset hook and
+  menu button were not changed by this swap (only the image element and CSS).
+
 ---
 
 ## 5. Files changed
 
 - `build/.px/tutorial_text.mjs` (new) - 5-language tutorial text, updated from feedback.
-- `build/.px/tutorial_art.mjs` (new) - custom pixel sprites and icon map.
-- `build/.px/tutorial_runtime.js` (new) - overlay, 8 canvas scenes, input, scroll cue.
-- `build/.px/make_v5.mjs` (new) - builds the 3 v5 patches from the 205-patch state.
+- `build/.px/tutorial_art.mjs` (new) - custom pixel icons and icon map (the hand-drawn hero sprites were removed).
+- `tutorial-art/` (new) - 8 real game pictures (960x540 PNG) + `runner.png` logo.
+- `build/.px/tutorial_runtime.js` (new) - overlay, real page pictures (`<img>`), input, scroll cue.
+- `build/.px/make_v5.mjs` (new) - builds the 3 v5 patches from the 205-patch state, embeds `PRH_TUT_IMAGES`.
 - `build/v5_patches.mjs` (new, generated) - runtime block, reset hook, menu button.
 - `build/patches.mjs`, `build/build.mjs` - include V5 patches and check markers.
 - `src/addon.css`, `styles.css` (generated) - tutorial styles.

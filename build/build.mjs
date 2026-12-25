@@ -192,7 +192,10 @@ const mustContain = [
   ["12 tutorial reset hook", "reset-progress"],
   ["12 tutorial first visit", "first-visit"],
   ["12 tutorial menu button", "btn-open-tutorial"],
-  ["12 tutorial pixel art", "hero_run1"],
+  ["12 tutorial real picture page 1", "tutorial-art/01-first-run.png"],
+  ["12 tutorial real picture boss", "tutorial-art/07-boss-run.png"],
+  ["12 tutorial real picture logo", "tutorial-art/runner.png"],
+  ["12 tutorial picture element", "prh-tut-art"],
   ["12 tutorial audio hook name", "__prhTutorial"],
 ];
 // index.html holds the loading screen script and must keep the 2 second minimum and zoom support.

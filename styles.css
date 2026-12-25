@@ -466,11 +466,11 @@ html, body, #root {
 }
 .prh-tut-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .prh-tut-logo {
+  display: block;
   width: 34px;
   height: 34px;
   flex: none;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  object-fit: cover;
   background: #0f172a;
   border: 2px solid #facc15;
   box-shadow: 2px 2px 0 #020617;
@@ -576,11 +576,10 @@ html, body, #root {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 160 / 112;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
   background: #020617;
   border: 2px solid #0f172a;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
 }
 .prh-tut-artcaption {
   margin-top: 6px;
