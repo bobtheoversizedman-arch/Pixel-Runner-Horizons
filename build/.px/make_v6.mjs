@@ -25,7 +25,12 @@
 //     corner touch buttons. Virtual Reality (Backwards) mirrors the screen, so there the runner
 //     stands one third from the right edge (it also keeps two thirds of the screen to react).
 //   - Virtual Reality (Backwards): the day/night cycle runs at the same speed as a normal run,
-//     only backwards (before, it was about 34 times faster).
+//     only backwards (before, it was about 34 times faster). Every day (Day 2, Day 1, Day 0, ...)
+//     lasts the same 4 units = 2 min 58 s as in every other world (before, Day 2 lasted 44 s).
+//   - 2 new Magic Pets: Mochi the Lucky Cat (restores stamina every 8 s) and Blaze the Baby Dragon
+//     (invincible for 2.5 s every 25 s), with new 50x50 faces and names in all 5 languages.
+//   - The equipped pet runs in front of the runner in every run, drawn on the game pixel grid:
+//     its pixels have the same size as the runner's pixels.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1680,6 +1685,327 @@ add(
     const base = 0.045 / DAY_UNITS_PER_DAY;
     return base * DAY_SPEED_MULT * (mode === "vrBackwards" ? -1 : 1);
   }`
+);
+
+// ---- Virtual Reality (Backwards): every day lasts as long as in every other world ------------------
+// The clock speed is the same as a normal run (see above). Before, the day number dropped after 1 unit
+// (Day 2 lasted only 44 s), because the clock starts at Day 2 DUSK. Now the day number drops when the
+// reversed light cycle wraps back to DAY (DAY -> MORNING -> NIGHT -> DUSK in reverse), so Day 2, Day 1,
+// Day 0 and every later day each last 4 units = 2 min 58 s, the same as in every other world.
+add(
+  "v6-vr-backwards-day-length",
+`  function computeDayCycleState(totalCycleProgress) {
+    const raw = Number(totalCycleProgress);
+    const safeTotal = Math.max(-DAY_UNITS_SAFE_LIMIT, Math.min(DAY_UNITS_SAFE_LIMIT, Number.isFinite(raw) ? raw : 0));
+    const cycleProgress = (safeTotal % DAY_PHASE_COUNT + DAY_PHASE_COUNT) % DAY_PHASE_COUNT;
+    const phaseIndex = Math.floor(cycleProgress) % DAY_PHASE_COUNT;
+    const names = ["DAY", "DUSK", "NIGHT", "MORNING"];
+    const dayNumber = Math.floor(safeTotal / DAY_UNITS_PER_DAY) + 1;`,
+`  function computeDayCycleState(totalCycleProgress, mode = "normal") {
+    const raw = Number(totalCycleProgress);
+    const safeTotal = Math.max(-DAY_UNITS_SAFE_LIMIT, Math.min(DAY_UNITS_SAFE_LIMIT, Number.isFinite(raw) ? raw : 0));
+    const cycleProgress = (safeTotal % DAY_PHASE_COUNT + DAY_PHASE_COUNT) % DAY_PHASE_COUNT;
+    const phaseIndex = Math.floor(cycleProgress) % DAY_PHASE_COUNT;
+    const names = ["DAY", "DUSK", "NIGHT", "MORNING"];
+    // Virtual Reality (Backwards): count down from the start of Day 2 and drop the day number when
+    // the light cycle wraps back to DAY. Every day then lasts 4 units (2 min 58 s), like every
+    // other world. Before, Day 2 lasted only 1 unit (44 s).
+    const dayNumber = mode === "vrBackwards"
+      ? VR_BACKWARDS_START_DAY - Math.floor((getDayClockStartUnits(mode) - safeTotal) / DAY_UNITS_PER_DAY)
+      : Math.floor(safeTotal / DAY_UNITS_PER_DAY) + 1;`
+);
+add(
+  "v6-vr-backwards-day-length-init",
+`      const dayState = computeDayCycleState(this.elapsedDayUnits);
+      this.dayNumber = dayState.dayNumber;`,
+`      const dayState = computeDayCycleState(this.elapsedDayUnits, mode);
+      this.dayNumber = dayState.dayNumber;`
+);
+add(
+  "v6-vr-backwards-day-length-advance",
+`      return computeDayCycleState(nextUnits);
+    }
+    getActiveTrailId() {`,
+`      return computeDayCycleState(nextUnits, mode);
+    }
+    getActiveTrailId() {`
+);
+
+// ---- 2 new Magic Pets: Mochi the Lucky Cat (stamina) and Blaze the Baby Dragon (dragon-fire guard) ---
+const NEW_PET_FACES = {
+  mochi: {
+    name: "pet_mochi",
+    cols: ["#9d174d", "#f9a8d4", "#111827", "#fde047", "#ffffff"],
+    art: `
+.........................
+....oo.............oo....
+...oOOo...........oOOo...
+...oOOOo.........oOOOo...
+..oOOyOOo.......oOOyOOo..
+..oOOyyOOoooooooOOyyOOo..
+..oOOOOOOOOOOOOOOOOOOOo..
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOkyykOOOOOOOkyykOOOo.
+.oOOOkyykOOOOOOOkyykOOOo.
+.oOOOkkkkOOOOOOOkkkkOOOo.
+.oOOOkkkkOOOOOOOkkkkOOOo.
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOOOOwwwwwwwwwOOOOOOo.
+.oOOOOOwwwwwwwwwwwOOOOOo.
+.oOOOOOwwwwkkkwwwwOOOOOo.
+.oOOOOOwwkwwwwwkwwOOOOOo.
+.oOOOOOwwwkkwkkwwwOOOOOo.
+.oOOOOOOwwwwwwwwwOOOOOOo.
+..ooOOOOOwwwwwwwOOOOOoo..
+...ooooOOOOOOOOOOOoooo...
+......oooOOOOOOOooo......
+..........oyyyo..........
+...........ooo...........
+`
+  },
+  blaze: {
+    name: "pet_blaze",
+    cols: ["#7f1d1d", "#ef4444", "#111827", "#fbbf24", "#fef3c7"],
+    art: `
+.........................
+....yy.............yy....
+...oyyo...........oyyo...
+..ooyyyo.........oyyyoo..
+..oOOOOOoo.....ooOOOOOo..
+..oOOOOOOoooooooOOOOOOo..
+..oOOOOOOOOOOOOOOOOOOOo..
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOkyykOOOOOOOkyykOOOo.
+.oOOOkyykOOOOOOOkyykOOOo.
+.oOOOkkkkOOOOOOOkkkkOOOo.
+.oOOOkkkkOOOOOOOkkkkOOOo.
+.oOOOOOOOOOOOOOOOOOOOOOo.
+.oOOOOOOwwwwwwwwwOOOOOOo.
+.oOOOOOwwwwwwwwwwwOOOOOo.
+.oOOOOOwwwkkwkkwwwOOOOOo.
+.oOOOOOwwwwwwwwwwwOOOOOo.
+.oOOOOOwwwkwkwkwwwOOOOOo.
+.oOOOOOOwwwwwwwwwOOOOOOo.
+..ooOOOOOwwwwwwwOOOOOoo..
+...ooooOOOOOOOOOOOoooo...
+.....oooOOOOOOOOOooo.....
+.......oooOOOOOooo.......
+.........ooooooo.........
+`
+  }
+};
+function petFace50(face) {
+  const rows = face.art.trim().split("\n").map((r) => r.trim());
+  if (rows.length !== 25 || rows.some((r) => r.length !== 25)) throw new Error("pet face is not 25x25: " + face.name);
+  const out = [];
+  for (const r of rows) {
+    const wide = Array.from(r).map((ch) => ch + ch).join("");
+    out.push(wide, wide);
+  }
+  return out;
+}
+const mochiFaceJson = JSON.stringify({ n: NEW_PET_FACES.mochi.name, s: 50, p: "oOkyw", c: NEW_PET_FACES.mochi.cols, r: petFace50(NEW_PET_FACES.mochi) });
+const blazeFaceJson = JSON.stringify({ n: NEW_PET_FACES.blaze.name, s: 50, p: "oOkyw", c: NEW_PET_FACES.blaze.cols, r: petFace50(NEW_PET_FACES.blaze) });
+add(
+  "v6-pet-new-faces",
+`  var prhPixelCache = new Map();`,
+`  // New Magic Pets: 50x50 faces for Mochi the Lucky Cat and Blaze the Baby Dragon.
+  PRH_PIXEL_EMOJI["U+1f431"] = ${mochiFaceJson};
+  PRH_PIXEL_EMOJI["U+1f409"] = ${blazeFaceJson};
+  var prhPixelCache = new Map();`
+);
+add(
+  "v6-pet-new-data",
+`    { id: "nova", nameKey: "petNova", descKey: "petNovaDesc", longDescKey: "petNovaLong", rank: "S", rankKey: "petRankS", cost: 20000, accent: "#c084fc", icon: "\\u{1F54E}", face: 0x1F54E, kind: "nova", interval: 24, color: "#e879f9" }
+  ];`,
+`    { id: "nova", nameKey: "petNova", descKey: "petNovaDesc", longDescKey: "petNovaLong", rank: "S", rankKey: "petRankS", cost: 20000, accent: "#c084fc", icon: "\\u{1F54E}", face: 0x1F54E, kind: "nova", interval: 24, color: "#e879f9" },
+    { id: "mochi", nameKey: "petMochi", descKey: "petMochiDesc", longDescKey: "petMochiLong", rank: "B", rankKey: "petRankB", cost: 7500, accent: "#f9a8d4", icon: "\\u{1F431}", face: 0x1F431, kind: "stamina", interval: 8, power: 20, color: "#4ade80" },
+    { id: "blaze", nameKey: "petBlaze", descKey: "petBlazeDesc", longDescKey: "petBlazeLong", rank: "S", rankKey: "petRankS", cost: 18000, accent: "#fb7185", icon: "\\u{1F409}", face: 0x1F409, kind: "guard", interval: 25, power: 2.5, color: "#fb7185" }
+  ];`
+);
+add(
+  "v6-pet-new-timers-constructor",
+`      this.prhPetTimers = { coin: 3, magnet: 6, water: 5, nova: 10, shield: 16 };
+      this.prhEventNow = getWeeklyEvent();`,
+`      this.prhPetTimers = { coin: 3, magnet: 6, water: 5, nova: 10, shield: 16, stamina: 4, guard: 8 };
+      this.prhEventNow = getWeeklyEvent();`
+);
+add(
+  "v6-pet-new-timers-reset",
+`
+      this.prhPetTimers = { coin: 3, magnet: 5, water: 4, nova: 8, shield: 14 };
+      this.prhEventNow = getWeeklyEvent();`,
+`
+      this.prhPetTimers = { coin: 3, magnet: 5, water: 4, nova: 8, shield: 14, stamina: 4, guard: 8 };
+      this.prhEventNow = getWeeklyEvent();`
+);
+add(
+  "v6-pet-new-timers-tick",
+`      this.prhPetTimers = this.prhPetTimers || { coin: 3, magnet: 5, water: 4, nova: 8, shield: 14 };`,
+`      this.prhPetTimers = this.prhPetTimers || { coin: 3, magnet: 5, water: 4, nova: 8, shield: 14, stamina: 4, guard: 8 };`
+);
+add(
+  "v6-pet-new-powers",
+`            this.floatingPopups.push({ x: rx + 90, y: this.groundY - 70, text: "+FILLED!", life: 0.9, color: "#fb923c" });
+          }
+        }
+      }
+      // Boss Run`,
+`            this.floatingPopups.push({ x: rx + 90, y: this.groundY - 70, text: "+FILLED!", life: 0.9, color: "#fb923c" });
+          }
+        }
+      } else if (petOn && pet.kind === "stamina") {
+        // Mochi the Lucky Cat: tops up stamina every few seconds.
+        this.prhPetTimers.stamina -= dt;
+        if (this.prhPetTimers.stamina <= 0) {
+          this.prhPetTimers.stamina = pet.interval;
+          const gainSt = pet.power || 20;
+          const beforeSt = this.stamina;
+          this.stamina = Math.min(this.maxStamina, this.stamina + gainSt);
+          const gotSt = Math.round(this.stamina - beforeSt);
+          this.floatingPopups.push({
+            x: this.getEffectiveRunnerX(),
+            y: this.groundY - Math.round(this.jumpY) - 52,
+            text: gotSt > 0 ? "+" + gotSt + " STAMINA" : "STAMINA FULL",
+            life: gotSt > 0 ? 1.1 : 0.8,
+            color: "#4ade80"
+          });
+        }
+      } else if (petOn && pet.kind === "guard") {
+        // Blaze the Baby Dragon: dragon fire makes you invincible for a moment.
+        this.prhPetTimers.guard -= dt;
+        if (this.prhPetTimers.guard <= 0) {
+          this.prhPetTimers.guard = pet.interval;
+          this.invulnTimer = Math.max(this.invulnTimer, pet.power || 2.5);
+          this.floatingPopups.push({
+            x: this.getEffectiveRunnerX(),
+            y: this.groundY - Math.round(this.jumpY) - 52,
+            text: "INVINCIBLE!",
+            life: 1.2,
+            color: "#fb7185"
+          });
+        }
+      }
+      // Boss Run`
+);
+
+// Names, short descriptions and full descriptions for the 2 new pets in all 5 languages.
+function addAfterLine(tag, linePrefix, mustInclude, extraLines) {
+  const hits = SRC.split("\n").filter((l) => l.startsWith(linePrefix) && l.includes(mustInclude));
+  if (hits.length !== 1) throw new Error("line anchor != 1 for " + tag + " (" + hits.length + ") mustInclude: " + mustInclude);
+  const oldLine = hits[0];
+  add(tag, "\n" + oldLine + "\n", "\n" + oldLine + "\n" + extraLines.map((l) => l + "\n").join(""));
+}
+const NEW_PET_I18N = [
+  {
+    tag: "en",
+    descAnchor: 'petNovaDesc: "SPAWNS A HEART EVERY 30',
+    longAnchor: 'petNovaLong: "Every 30 seconds it drops a heart',
+    name: ["MOCHI THE LUCKY CAT", "BLAZE THE BABY DRAGON"],
+    desc: ["RESTORES +20 STAMINA EVERY 8 SECONDS", "INVINCIBLE FOR 2.5 SECONDS EVERY 25 SECONDS"],
+    long: [
+      "Every 8 seconds it tops up your stamina by +20, so you can jump and dash more.",
+      "Every 25 seconds it wraps you in dragon fire for 2.5 seconds. You cannot lose hearts while it burns."
+    ]
+  },
+  {
+    tag: "zh",
+    descAnchor: 'petNovaDesc: "\\u6bcf 30 \\u79d2\\u751f\\u6210',
+    longAnchor: 'petNovaLong: "\\u6bcf30\\u79d2',
+    name: ["幸运猫 MOCHI", "幼龙 BLAZE"],
+    desc: ["每 8 秒恢复 20 点体力", "每 25 秒无敌 2.5 秒"],
+    long: ["每8秒恢复20点体力，让你能多跳、多冲刺。", "每25秒用龙火包裹你2.5秒。龙火燃烧时你不会失去爱心。"]
+  },
+  {
+    tag: "es",
+    descAnchor: 'petNovaDesc: "GENERA 1 CORAZ',
+    longAnchor: 'petNovaLong: "Cada 30 segundos suelta un coraz',
+    name: ["MOCHI EL GATO DE LA SUERTE", "BLAZE EL BEBÉ DRAGÓN"],
+    desc: ["RECUPERA +20 DE AGUANTE CADA 8 SEGUNDOS", "INVENCIBLE 2.5 S CADA 25 S"],
+    long: ["Cada 8 segundos te recarga +20 de aguante para saltar y embestir más.", "Cada 25 segundos te envuelve en fuego de dragón durante 2.5 segundos. Mientras arde, no pierdes corazones."]
+  },
+  {
+    tag: "fr",
+    descAnchor: 'petNovaDesc: "FAIT APPARA',
+    longAnchor: 'petNovaLong: "Toutes les 30 secondes, il d',
+    name: ["MOCHI LE CHAT PORTE-BONHEUR", "BLAZE LE BÉBÉ DRAGON"],
+    desc: ["REND +20 D’ENDURANCE TOUTES LES 8 SECONDES", "INVINCIBLE 2.5 S TOUTES LES 25 S"],
+    long: ["Toutes les 8 secondes, il te rend +20 d’endurance pour sauter et foncer davantage.", "Toutes les 25 secondes, il t’enveloppe de feu de dragon pendant 2.5 secondes. Tant qu’il brûle, tu ne perds pas de cœurs."]
+  },
+  {
+    tag: "ar",
+    descAnchor: 'petNovaDesc: "\\u062a\\u0646\\u062a\\u062c',
+    longAnchor: 'petNovaLong: "\\u0643\\u0644 30',
+    name: ["موتشي القط المحظوظ", "بليز التنين الصغير"],
+    desc: ["يستعيد 20 من التحمّل كل 8 ثوانٍ", "لا تُقهر لمدة 2.5 ثانية كل 25 ثانية"],
+    long: ["كل 8 ثوانٍ يزيد تحمّلك بمقدار 20، لتقفز وتندفع أكثر.", "كل 25 ثانية يحيطك بنار التنين لمدة 2.5 ثوانٍ. أثناء اشتعالها لا تفقد أي قلب."]
+  }
+];
+for (const lang of NEW_PET_I18N) {
+  addAfterLine("v6-pet-new-i18n-" + lang.tag + "-short", "      petNovaDesc: ", lang.descAnchor, [
+    '      petMochi: "' + escU(lang.name[0]) + '",',
+    '      petBlaze: "' + escU(lang.name[1]) + '",',
+    '      petMochiDesc: "' + escU(lang.desc[0]) + '",',
+    '      petBlazeDesc: "' + escU(lang.desc[1]) + '",'
+  ]);
+  addAfterLine("v6-pet-new-i18n-" + lang.tag + "-long", "      petNovaLong: ", lang.longAnchor, [
+    '      petMochiLong: "' + escU(lang.long[0]) + '",',
+    '      petBlazeLong: "' + escU(lang.long[1]) + '",'
+  ]);
+}
+
+// ---- The equipped pet runs in front of the runner, at the same pixel size as the runner -------------
+// The pet is drawn on the game's own pixel grid: every pixel of its 25x25 face is one scene pixel,
+// the same pixel size the runner is drawn with. (The pet cards store the face at 50x50, where every
+// art pixel is 2x2, so the scene takes every second row and column.)
+// Virtual Reality (Backwards) draws the whole scene mirrored on screen. There the pet is drawn on
+// the other side of the runner in the buffer, so on screen it stays on the right of the runner.
+add(
+  "v6-pet-run-front-call",
+`      if (flipLocalRunner) {
+        this.bCtx.restore();
+      }
+      if (applySquash) {
+        this.bCtx.restore();
+      }`,
+`      if (flipLocalRunner) {
+        this.bCtx.restore();
+      }
+      if (applySquash) {
+        this.bCtx.restore();
+      }
+      this.prhDrawEquippedPet(effRunnerX);`
+);
+add(
+  "v6-pet-run-front-method",
+`    prhTickPetsAndBoss(dt) {`,
+`    prhDrawEquippedPet(runnerX) {
+      if (this.mainMenuOpen || this.gameOver || this.isMultiplayerActive) return;
+      const pet = getPetById(this.prhPets ? this.prhPets.active : null);
+      const r = this.renderer;
+      if (!pet || !r) return;
+      const def = prhPixelDef(pet.face);
+      if (!def || !def.r) return;
+      const faceStep = def.s >= 50 ? 2 : 1;
+      const faceSize = def.s >= 50 ? Math.floor(def.s / 2) : def.s;
+      // Virtual Reality (Backwards) mirrors the whole scene on screen. Draw the pet on the other\n      // side of the runner in the buffer, so on screen it is on the right of the runner.\n      const vrMirrored = this.activeMiniGame === "vrBackwards";\n      const petX = vrMirrored\n        ? Math.round(runnerX) - 36 - (faceSize - 1)\n        : Math.round(runnerX) + 36;
+      const bob = Math.round(Math.abs(Math.sin(this.animTime * 13)) * 2);
+      const petTop = this.groundY - faceSize - bob;
+      r.drawContactShadow(petX + Math.round(faceSize * 0.5), this.groundY, Math.max(6, Math.round(faceSize * 0.34)), bob * 3, null, 0.32);
+      for (let y = 0; y < faceSize; y++) {
+        const row = def.r[y * faceStep] || "";
+        for (let x = 0; x < faceSize; x++) {
+          const ch = row.charAt(x * faceStep);
+          if (!ch || ch === ".") continue;
+          const colorIdx = def.p ? def.p.indexOf(ch) : -1;
+          if (colorIdx < 0 || colorIdx >= def.c.length) continue;
+          r.px(petX + x, petTop + y, def.c[colorIdx]);
+        }
+      }
+    }
+    prhTickPetsAndBoss(dt) {`
 );
 
 // ---- validate + write ------------------------------------------------------------
