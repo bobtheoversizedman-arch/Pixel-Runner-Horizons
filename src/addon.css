@@ -345,6 +345,15 @@ html, body, #root {
   image-rendering: crisp-edges;
   flex: none;
 }
+/* Full-body animal sprite on the pet cards. */
+.prh-pet-animal {
+  display: inline-block;
+  height: 46px;
+  width: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex: none;
+}
 /* Pet rank badge in the pets panel. */
 #pets-panel [id^="pet-rank-"] { white-space: nowrap; letter-spacing: 1px; }
 
@@ -931,6 +940,7 @@ html, body, #root {
   main[data-device-mode="phone"] #pets-panel div[class*="text-amber-200"] { font-size: 7px !important; min-height: 0 !important; line-height: 1.2 !important; }
   main[data-device-mode="phone"] #pets-panel div[class*="text-slate-300"] { font-size: 6.5px !important; min-height: 0 !important; line-height: 1.2 !important; }
   main[data-device-mode="phone"] #pets-panel .game-btn { min-height: 22px !important; padding: 2px 4px !important; font-size: 7px !important; line-height: 1.1 !important; }
+  main[data-device-mode="phone"] #pets-panel .prh-pet-animal { height: 24px !important; }
 
   /* ===== CONTROLS TAB ===== */
   main[data-device-mode="phone"] #controls-panel { padding: 3px 4px !important; gap: 3px !important; }
